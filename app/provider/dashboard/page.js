@@ -275,6 +275,12 @@ const DASHBOARD_CSS = `
       @media (max-width: 1024px) and (min-width: 769px) { .pd-main { padding: 20px 18px; } }
       /* 予約の受付設定はメニューの「店舗設定」と予約カレンダーの上のボタンから開く（同じ画面の入口が「予約」にも重なっていたので1つにした。2026-11-30） */
       .pd-rail-panel .tab-btn[data-tab="slots"] { display: none !important; }
+      .bs-savebar { position: sticky; bottom: 12px; z-index: 20; display: flex; gap: 10px 14px; align-items: center; justify-content: flex-start; flex-wrap: wrap; padding-right: 160px !important; margin-top: 16px; padding: 12px 16px; background: #ffffff; border: 1px solid rgba(26,20,16,0.14); border-radius: 12px; box-shadow: 0 -2px 16px rgba(10,15,30,0.08); font-size: 13px; color: rgba(26,20,16,0.7); }
+      @media (max-width: 768px) { .bs-savebar { padding-right: 16px !important; bottom: 72px; } }
+      .bs-savebar.is-dirty { border-color: #c9a84c; background: #fffbeb; color: #1a1410; font-weight: 700; }
+      .bs-savebar.is-error { border-color: #ef4444; background: #fef2f2; color: #991b1b; }
+      .bs-savebar .btn:disabled { opacity: .45; cursor: default; }
+      #booking-limit-save-btn, #booking-cutoff-save-btn, #booking-horizon-save-btn, #auto-visit-save-btn, #booking-msg-save-btn, #bu-save, #business-hours-save-btn { display: none !important; }
       .pd-crumb { margin: -6px 0 10px; font-size: 11.5px; color: rgba(26,20,16,0.55); letter-spacing: .02em; }
       .pd-crumb:empty { display: none; }
       .pd-wizard-on .pd-crumb { display: none; }
@@ -8029,6 +8035,64 @@ export default function ProviderDashboardPage() {
       document.getElementById('booking-msg-save-btn')?.addEventListener('click', () => {
         patchBookingLimits({ booking_messages: { instant: document.getElementById('booking-msg-instant')?.value || '', request: document.getElementById('booking-msg-request')?.value || '' } }, 'booking-msg-msg');
       });
+      // ── 予約の受付設定の保存を1つにまとめる（2026-11-30 再評価：保存ボタンが7つ並び、どれを押せば自分の変更が保存されるか分からなかった）──
+      // 各項目の保存ボタンは画面から隠し、画面の下の「変更を保存する」1つにする。変えた項目だけを、今までの保存処理（入力チェック・保存先は同じ）で保存する。
+      // すぐ反映される切り替え（受付の方法・会員登録の要否・臨時休業日の追加）は今までどおりその場で保存される
+      (() => {
+        const SECTIONS = [
+          { btn: 'booking-limit-save-btn', msg: 'booking-limit-msg', label: '予約数の上限', fields: ['#booking-limit-input'] },
+          { btn: 'booking-cutoff-save-btn', msg: 'booking-cutoff-msg', label: '締切', fields: ['#booking-cutoff-mode', '#booking-cutoff-input', '#booking-cutoff-time-input'] },
+          { btn: 'booking-horizon-save-btn', msg: 'booking-horizon-msg', label: '受付期間', fields: ['#booking-horizon-input'] },
+          { btn: 'auto-visit-save-btn', msg: 'auto-visit-msg', label: '自動の来店済み', fields: ['#auto-visit-hours'] },
+          { btn: 'booking-msg-save-btn', msg: 'booking-msg-msg', label: '自動で送るメッセージ', fields: ['#booking-msg-instant', '#booking-msg-request', '#booking-msg-reset-btn'] },
+          { btn: 'bu-save', msg: 'bu-msg', label: '予約の受け方', fields: ['#bu-options', '#bu-capacity', '#bu-interval', '#bu-mescan'] },
+          { btn: 'business-hours-save-btn', msg: 'business-hours-save-msg', label: '営業時間', fields: ['#business-hours-editor', '#bh-bulk-apply-btn'] },
+        ];
+        const dirty = new Set();
+        const sectionOf = t => SECTIONS.find(sec => sec.fields.some(f => t?.closest?.(f)));
+        function paint(text, state) {
+          const bar = document.getElementById('bs-savebar');
+          const txt = document.getElementById('bs-savebar-text');
+          const btn = document.getElementById('bs-savebar-btn');
+          if (!bar || !txt || !btn) return;
+          bar.classList.toggle('is-dirty', dirty.size > 0);
+          bar.classList.toggle('is-error', state === 'error');
+          btn.disabled = dirty.size === 0;
+          txt.textContent = text || (dirty.size
+            ? `まだ保存していない変更があります：${SECTIONS.filter(sec => dirty.has(sec.btn)).map(sec => sec.label).join('・')}`
+            : 'この画面の変更はすべて保存されています');
+        }
+        const onEdit = e => {
+          const sec = sectionOf(e.target);
+          if (!sec) return;
+          if (e.type === 'click' && !e.target.closest('button, label, input')) return;
+          dirty.add(sec.btn);
+          paint();
+        };
+        document.addEventListener('input', onEdit, true);
+        document.addEventListener('change', onEdit, true);
+        document.addEventListener('click', e => { if (e.target.closest?.('#bh-bulk-apply-btn, #booking-msg-reset-btn, #bu-options, #business-hours-editor')) onEdit(e); }, true);
+        // 別の画面へ移る時に、保存していない変更があれば知らせる
+        window.addEventListener('beforeunload', e => { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } });
+        document.addEventListener('click', async e => {
+          if (!e.target.closest?.('#bs-savebar-btn') || !dirty.size) return;
+          const targets = SECTIONS.filter(sec => dirty.has(sec.btn));
+          targets.forEach(sec => { const m = document.getElementById(sec.msg); if (m) m.textContent = ''; });
+          paint('保存しています…');
+          document.getElementById('bs-savebar-btn').disabled = true;
+          targets.forEach(sec => document.getElementById(sec.btn)?.click());
+          // それぞれの保存処理が結果を出すまで待つ（最大8秒）
+          const result = () => targets.map(sec => ({ sec, text: (document.getElementById(sec.msg)?.textContent || '').trim() }));
+          const pending = t => !t || /保存中|しています/.test(t);
+          for (let i = 0; i < 27 && result().some(r => pending(r.text)); i++) await new Promise(r => setTimeout(r, 300));
+          const failed = [];
+          result().forEach(({ sec, text }) => { if (/保存しました/.test(text)) dirty.delete(sec.btn); else failed.push(sec.label); });
+          if (failed.length) paint(`保存できなかった項目があります：${failed.join('・')}（その項目の近くに理由が出ています）`, 'error');
+          else paint(`保存しました（${targets.map(sec => sec.label).join('・')}）`);
+          if (!failed.length) setTimeout(() => { if (!dirty.size) paint(); }, 4000);
+        });
+      })();
+
       document.getElementById('booking-msg-reset-btn')?.addEventListener('click', () => {
         const d = window.__bookingMsgDefaults || {};
         const mi = document.getElementById('booking-msg-instant'); if (mi && d.instant) mi.value = d.instant;
@@ -8809,6 +8873,7 @@ export default function ProviderDashboardPage() {
           listEl.innerHTML = '<p class="muted">該当するお客様はいません。</p>';
           return;
         }
+        buildCustDupMap();
         listEl.innerHTML = `<div class="fx-list-head"><span>お客様 ${items.length}名</span><span>行を押すとカルテが開きます</span></div>` + items.map(c => custRowHtml(c, !c.user_id)).join(''); // memberはuser_id、manualはid(provider_manual_customers)しか持たない
         bindCustRows(listEl);
       }
@@ -8831,8 +8896,32 @@ export default function ProviderDashboardPage() {
         const od = overdueDays(c);
         return (od != null && od < 0) || c.status === 'dormant' || c.status === 'churned';
       }
+      // 同じ方かもしれない「会員」と「Fineme未登録」の行（2026-11-30 再評価：同じ名前・電話番号の方が2行並び、重複にしか見えなかった）。
+      // データは勝手にまとめず、行に「同じ方かもしれません」と出す。未登録の方のカルテの「Fineme会員と紐付ける」で1件にまとまる
+      let custDup = { manual: new Map(), member: new Set(), twins: new Map() };
+      function buildCustDupMap() {
+        const digits = v => String(v || '').replace(/\D/g, '');
+        const nm = v => String(v || '').replace(/[\s　]/g, '');
+        const byPhone = new Map(), byName = new Map();
+        allItems.forEach(c => { if (!c.user_id) return; const p = digits(c.phone); if (p.length >= 9) byPhone.set(p, c); const n = nm(c.customer_name); if (n) byName.set(n, c); });
+        const manual = new Map(), member = new Set(), twins = new Map();
+        // 会員どうし：同じ電話番号（無ければ同じ名前）の会員が2人以上いる時（ログイン方法が違うと、同じ方でも別の会員になることがある）
+        const groups = new Map();
+        allItems.forEach(c => { if (!c.user_id) return; const p = digits(c.phone); const k = p.length >= 9 ? `p:${p}` : nm(c.customer_name) ? `n:${nm(c.customer_name)}` : null; if (k) (groups.get(k) || groups.set(k, []).get(k)).push(c); });
+        groups.forEach(list => { if (list.length < 2) return; list.forEach(c => twins.set(c.user_id, list.filter(o => o.user_id !== c.user_id).map(o => (o.member_number != null ? fmtNo(o.member_number) : o.customer_name)).join('・'))); });
+        try {
+          manualItems.filter(m => !m.linked_user_id).forEach(m => {
+            const p = digits(m.phone);
+            const hit = (p.length >= 9 && byPhone.get(p)) || byName.get(nm(m.display_name));
+            if (hit) { manual.set(m.id, hit.customer_name); member.add(hit.user_id); }
+          });
+        } catch {}
+        custDup = { manual, member, twins };
+      }
       function custRowHtml(c, isManual) {
         const name = isManual ? c.display_name : c.customer_name;
+        const dupName = isManual ? custDup.manual.get(c.id) : (custDup.member.has(c.user_id) ? true : null);
+        const twin = isManual ? null : custDup.twins.get(c.user_id);
         const ds = isManual ? null : daysSince(c.last_visit);
         const sub = (isManual
           ? ['Fineme（お客様用アプリ）未登録']
@@ -8843,10 +8932,14 @@ export default function ProviderDashboardPage() {
             <span class="fx-cust-main">
               <span class="fx-cust-name">${c.member_number != null ? `<span class="fx-cust-no">${fmtNo(c.member_number)}</span>` : ''}${esc(name)}</span>
               <span class="fx-cust-sub">${esc(sub)}</span>
+              ${dupName ? `<span class="fx-cust-sub" style="color:#92400e">${isManual ? `Fineme会員の「${esc(dupName)}」さんと同じ方かもしれません。カルテの「Fineme会員と紐付ける」で1件にまとまります` : '同じ方かもしれないFineme未登録の行があります（そちらのカルテから紐付けると1件にまとまります）'}</span>` : ''}
+              ${twin ? `<span class="fx-cust-sub" style="color:#92400e">同じ名前・電話番号の会員がもう1人います（${esc(twin)}）。ログインの方法が違うと、同じ方でも別の会員になります</span>` : ''}
               ${labelChipsHtml(c, isManual)}
             </span>
             <span class="fx-cust-right">
               ${isManual ? '<span class="fx-chip fx-chip-quiet" title="Fineme（お客様用アプリ）に登録していないお客様です。カルテ・予約・回数券はそのまま使えます">Fineme未登録</span>' : custChipHtml(c)}
+              ${/* LINEの連携状態（2026-11-30 再評価：AIコンサルの「LINEでつながっている方 N人」を一覧で確かめられるように。絞り込み「LINE」と同じ区分） */''}
+              ${isManual ? '' : c.line_store ? '<span class="fx-chip fx-chip-quiet" title="お店の公式LINEと連携済み（AIコンサルの「お店のLINEでつながっているお客様」に入ります）">お店のLINE</span>' : c.line_any ? '<span class="fx-chip fx-chip-quiet" title="Fineme公式LINEで連絡できます（お店のLINEとはまだつながっていません）">LINE</span>' : ''}
               ${isManual ? '' : `<button type="button" class="${needsNudge(c) ? 'fx-pill-gold' : 'fx-pill'}" data-cust-nudge="${c.user_id}">声かけ</button>`}
             </span>
           </div>`;
@@ -17620,7 +17713,7 @@ export default function ProviderDashboardPage() {
           const m = await res.json();
           const tiles = `
             <div class="svm-metrics">
-              <div class="svm-metric"><span>次回予約率（会計時）</span><b>${pct(m.rebook.rate)}</b><span>来店 ${m.rebook.n}件中 ${m.rebook.hit}件</span></div>
+              <div class="svm-metric"><span>次回予約率（会計時）</span><b>${pct(m.rebook.rate)}</b><span>${escSm(m.rebook.from)}〜${escSm(m.rebook.to)}の来店 ${m.rebook.n}件中 ${m.rebook.hit}件</span></div>
               <div class="svm-metric"><span>2回目来店率</span><b>${pct(m.secondVisit.rate)}</b><span>初来店 ${m.secondVisit.n}名中 ${m.secondVisit.hit}名</span></div>
             </div>`;
           const rows = (m.staff || []).map(s => `
@@ -17630,7 +17723,11 @@ export default function ProviderDashboardPage() {
               <td><span class="svm-track"><span class="svm-bar" style="width:${s.secondVisit.rate || 0}%"></span></span>${pct(s.secondVisit.rate)} <span class="muted">(${s.secondVisit.hit}/${s.secondVisit.n})</span></td>
             </tr>`).join('');
           const small = m.rebook.n < 10 ? '<p class="muted" style="font-size:12px;margin:0">まだ件数が少ないため、数字は参考程度に見てください。来店確認の記録が増えると精度が上がります。</p>' : '';
-          metricsEl.innerHTML = tiles + small + (rows ? `
+          // 数え方（AIコンサルの「次回予約率（会計時）」と同じ定義。lib/service-memo.js の rebookStats。2026-11-30 再評価）
+          const def = `<details style="font-size:12px;margin:4px 0 0"><summary style="cursor:pointer">この数字の数え方</summary><ul style="margin:6px 0 0;padding-left:18px;line-height:1.8">
+            <li>次回予約率：来店日が直近${Number(m.days) || 90}日（昨日まで）の来店のうち、来店日〜翌日に同じお客様の次の予約が入った割合。会員もFineme未登録のお客様も、グループレッスンも含みます。キャンセル・お断り・期限切れになった予約は数えません。AIコンサルの数字と同じです</li>
+            <li>2回目来店率：初めての来店が${escSm(m.secondVisit.from)}〜${escSm(m.secondVisit.to)}（30〜180日前）のお客様のうち、その後に2回目の来店があった割合</li></ul></details>`;
+          metricsEl.innerHTML = tiles + def + small + (rows ? `
             <div style="overflow-x:auto;margin-top:6px">
               <table class="svm-staff-table">
                 <thead><tr><th>担当スタッフ</th><th>次回予約率</th><th>2回目来店率</th></tr></thead>
@@ -17819,6 +17916,8 @@ export default function ProviderDashboardPage() {
                   <button className="tab-btn" data-tab="customers">メンバー</button>
                   <button className="tab-btn" data-tab="memberships" data-feature="membership_enrollment">入会手続き<span className="feature-off-badge" data-feature-badge></span></button>
                   <button className="tab-btn" data-tab="broadcast-email">メッセージ配信</button>
+                  {/* LINE連携はお客様への連絡の設定なので「顧客」の中、メッセージ配信の隣に置く（2026-11-30 再評価：「アカウント」にあってメニューだけでは辿り着けなかった）。使い方の一覧（lib/dashboard-tutorial.js）と同じ分類 */}
+                  <button className="tab-btn" data-tab="line-channel" data-feature="line_channel">LINE連携<span className="feature-off-badge" data-feature-badge></span></button>
                   <button className="tab-btn" data-tab="notices">お知らせ掲示</button>
                   <button className="tab-btn" data-tab="surveys">アンケート</button>
                   <button className="tab-btn" data-tab="reviews" data-feature="review_request">クチコミ<span className="feature-off-badge" data-feature-badge></span></button>
@@ -17866,7 +17965,6 @@ export default function ProviderDashboardPage() {
                   <button className="tab-btn" data-tab="members">ログインと通知</button>
                   <button className="tab-btn" data-tab="features">機能設定</button>
                   <button className="tab-btn" data-tab="display-settings">表示設定</button>
-                  <button className="tab-btn" data-tab="line-channel" data-feature="line_channel">LINE連携<span className="feature-off-badge" data-feature-badge></span></button>
                   <button className="tab-btn" data-tab="activity-log" data-feature="activity_log">操作ログ<span className="feature-off-badge" data-feature-badge></span></button>
                   <button className="tab-btn" data-tab="billing" style={{ borderLeft: '3px solid #2f4f8f' }}>Fineme利用契約</button>
                   <button type="button" className="tab-btn" id="pd-logout-btn" style={{ color: '#ef4444' }}>ログアウト</button>
@@ -19235,6 +19333,12 @@ export default function ProviderDashboardPage() {
             </div>
           </div>
 
+          {/* 保存を1つにまとめた「変更を保存する」（2026-11-30 再評価）。各項目の保存ボタンは隠し、変えた項目だけをここから保存する */}
+          <div className="bs-savebar" id="bs-savebar" role="status" aria-live="polite">
+            {/* ボタンは左に置く（右下には常にAIコンサルの丸いボタンがあり、右端だと重なって押せなかった） */}
+            <button type="button" className="btn" id="bs-savebar-btn" disabled>変更を保存する</button>
+            <span id="bs-savebar-text">この画面の変更はすべて保存されています</span>
+          </div>
         </div>
 
         {/* 営業時間（店舗設定タブから直接開ける版。でお要望2026-09-17：「営業時間の

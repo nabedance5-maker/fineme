@@ -2,6 +2,7 @@
 export const dynamic = 'force-dynamic';
 import { authProvider, loadState, supabase, consultantEnabled } from './_lib';
 import { TAB_LABELS } from '@/lib/consultant-insight';
+import { storeNumbers } from '@/lib/store-numbers';
 
 export async function GET(request) {
   const provider = await authProvider(request);
@@ -9,9 +10,11 @@ export async function GET(request) {
 
   if (!consultantEnabled(provider)) return Response.json({ enabled: false });
 
-  const [state, msgRes] = await Promise.all([
+  const [state, msgRes, numbers] = await Promise.all([
     loadState(provider),
     supabase.from('provider_consultant_messages').select('role, content, created_at').eq('provider_id', provider.id).order('created_at', { ascending: false }).limit(20),
+    // 画面をまたいで同じ定義で出す数字（初期設定の進み具合・次回予約率・顧客の人数。2026-11-30）
+    storeNumbers(supabase, provider).catch(() => null),
   ]);
 
   const saved = state.bottlenecks
@@ -41,6 +44,7 @@ export async function GET(request) {
     timeText: state.insight.time.text,
     kpis: state.insight.kpis,
     readiness: { steps: state.steps, progress: state.progress },
+    numbers: numbers ? { ...numbers, noVisitDays: state.ctx?.noVisitDays ?? null } : null,
     bottlenecks: state.bottlenecks,
     interviewDone: state.interviewDone,
     savedMinutesPerWeek: saved,

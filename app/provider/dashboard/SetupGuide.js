@@ -42,7 +42,7 @@ const CSS = `
 .sg-count { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .sg-meter { width: 72px; height: 6px; border-radius: 99px; background: rgba(26,20,16,.08); overflow: hidden; flex-shrink: 0; }
 .sg-meter span { display: block; height: 100%; background: linear-gradient(90deg, #c9a84c, #e8cf7e); transition: width .3s; }
-.sg-label { font-size: 12px; font-weight: 800; letter-spacing: .04em; color: #8a6a17; white-space: nowrap; }
+.sg-label { font-size: 12px; font-weight: 800; letter-spacing: .04em; color: #8a6a17; }
 .sg-next { flex: 1; min-width: 180px; font-size: 13.5px; line-height: 1.5; }
 .sg-next b { font-weight: 800; }
 .sg-next small { color: rgba(26,20,16,.55); font-size: 12px; margin-left: 6px; white-space: nowrap; }
@@ -160,6 +160,11 @@ export default function SetupGuide({ mode = 'bar' }) {
   const next = todo[0] || null;
   const allDone = steps.every(s => s.status === 'done');
   const pct = Math.round((data.done / data.total) * 100);
+  // 進捗の名前（2026-11-30 再評価：「8/10」「公開まで 4/6」「準備状況 6/10」が並び、どれを信じればよいか分からなかった）。
+  // 数え方はどれも同じ判定（lib/setup-guide.js）。全体と、そのうち公開までの必須を名前を分けて出す
+  const launchSteps = steps.filter(s => s.phase === 'launch');
+  const launchDone = launchSteps.filter(s => s.status === 'done').length;
+  const progressText = `初期設定（全体）${data.done}/${data.total}・公開までの必須 ${launchDone}/${launchSteps.length}`;
   const here = tab && steps.find(s => s.tab === tab && s.status === 'todo');
 
   const list = (
@@ -189,7 +194,7 @@ export default function SetupGuide({ mode = 'bar' }) {
         <style>{CSS}</style>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <h2 id="sg-card-title">はじめての方へ：初期設定の進み具合</h2>
-          <span className="sg-label">{data.done} / {data.total} 完了</span>
+          <span className="sg-label">{progressText}</span>
         </div>
         <div className="sg-meter" style={{ width: '100%' }}><span style={{ width: `${pct}%` }} /></div>
         <p className="sg-note">上から順に進めると、その日から予約・顧客管理を使い始められます。保存すると自動で「済」になります。やらない手順は「あとで」で飛ばせます。前半は公開までに必要なもの、後半（{steps.filter(s => s.phase === 'later').length}つ）は公開後でよいものです。</p>
@@ -231,7 +236,7 @@ export default function SetupGuide({ mode = 'bar' }) {
       {!here && (
         <div className="sg-bar">
           <div className="sg-count">
-            <span className="sg-label">初期設定 {data.done}/{data.total}</span>
+            <span className="sg-label">{progressText}</span>
             <div className="sg-meter" aria-hidden="true"><span style={{ width: `${pct}%` }} /></div>
           </div>
           <div className="sg-next">

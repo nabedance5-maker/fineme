@@ -1,13 +1,13 @@
 // GET /api/provider/service-memos/metrics?days=90 → 接客の効果（認証済み）
 //
 // 1) 会計時の次回予約率：来店した予約のうち、来店当日〜翌日に次の予約が入った割合
-//    （その日の会計時に次回を押さえられたか。来店当日〜翌日に作られた、来店日より後の予約で判定）
+//    定義は lib/service-memo.js の rebookStats（AIコンサルと同じ。2026-11-30 から共通）
 // 2) 2回目来店率：初来店が30〜180日前のお客様のうち、2回目に来店した割合
 // どちらも店舗全体と、担当スタッフ別（来店予約の staff_id）で返す。
 // 判定の母数は予約（reservations）。会員はuser_id、非会員は名前で同一人物とみなす。
 export const dynamic = 'force-dynamic';
 import { getSupabase } from '@/lib/supabase';
-import { ACTIVE_STATUSES, addDays, effDate, customerKey, jstDateOf, jstToday } from '@/lib/service-memo';
+import { ACTIVE_STATUSES, addDays, effDate, customerKey, jstDateOf, jstToday, rebookStats } from '@/lib/service-memo';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 const PAGE = 1000;
@@ -71,11 +71,10 @@ export async function GET(request) {
   });
   Object.values(byKey).forEach(list => list.sort((a, b) => a._date.localeCompare(b._date)));
 
-  // 1) 会計時の次回予約率（判定が終わっている昨日までの来店を対象）
-  const windowStart = addDays(today, -days);
-  const yesterday = addDays(today, -1);
-  const rebookAll = { n: 0, hit: 0 };
-  const rebookByStaff = {};
+  // 1) 会計時の次回予約率（共通の定義。判定が終わっている昨日までの来店を対象）
+  const rb = rebookStats(rows, { today, days });
+  const rebookAll = { n: rb.n, hit: rb.hit };
+  const rebookByStaff = rb.byStaff;
   // 2) 2回目来店率
   const cohortStart = addDays(today, -180);
   const cohortEnd = addDays(today, -30);
@@ -84,13 +83,6 @@ export async function GET(request) {
 
   Object.values(byKey).forEach(list => {
     const visits = list.filter(r => r.status === 'visited');
-    visits.forEach(v => {
-      if (v._date < windowStart || v._date > yesterday) return;
-      const hit = list.some(o => o.id !== v.id && o._date > v._date && o._created && o._created >= v._date && o._created <= addDays(v._date, 1));
-      const sk = v.staff_id || 'none';
-      rebookAll.n++; bucket(rebookByStaff, sk).n++;
-      if (hit) { rebookAll.hit++; bucket(rebookByStaff, sk).hit++; }
-    });
 
     const first = visits[0];
     if (first && first._date >= cohortStart && first._date <= cohortEnd) {
@@ -112,7 +104,7 @@ export async function GET(request) {
 
   return Response.json({
     days,
-    rebook: { ...rebookAll, rate: rate(rebookAll), from: windowStart, to: yesterday },
+    rebook: { ...rebookAll, rate: rate(rebookAll), from: rb.from, to: rb.to },
     secondVisit: { ...returnAll, rate: rate(returnAll), from: cohortStart, to: cohortEnd },
     staff,
   });

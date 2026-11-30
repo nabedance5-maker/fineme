@@ -293,7 +293,7 @@ export default function ConsultantPanel() {
     );
   }
 
-  const { goalText, needsGoal, diagnosis, focus, questions, stageActions, generatedAt, tasks, tabLabels, stages, timeText, kpis, readiness, bottlenecks, savedMinutesPerWeek, facts, premise, outreach, roadmap } = data;
+  const { goalText, needsGoal, diagnosis, focus, questions, stageActions, generatedAt, tasks, tabLabels, stages, timeText, kpis, readiness, bottlenecks, savedMinutesPerWeek, facts, premise, outreach, roadmap, numbers } = data;
   const showGoalEditor = editingGoal || needsGoal;
   const openBottlenecks = bottlenecks.filter(b => b.status === 'open');
   const catLabel = key => BOTTLENECK_CATEGORIES.find(c => c.key === key)?.label || key;
@@ -506,7 +506,21 @@ export default function ConsultantPanel() {
           <ul className="cp-kpis">
             <li>売上の記録（30日）：{kpis.sales30.count}件 / {kpis.sales30.total.toLocaleString()}円{salesDelta != null ? `（その前の30日より${salesDelta >= 0 ? '+' : ''}${salesDelta}%）` : ''}</li>
             <li>予約リクエスト（30日）：{kpis.reservations30}件（その前の30日は{kpis.reservationsPrev30}件）、キャンセル{kpis.cancelled30}件</li>
+            {/* 次回予約率・顧客の人数・LINEでつながっている方は、接客の引き出し・顧客一覧と同じ定義の数字（lib/store-numbers.js。2026-11-30 再評価） */}
+            {numbers?.rebook && <li>次回予約率（会計時）：直近{numbers.rebook.days}日（{numbers.rebook.from}〜{numbers.rebook.to}）の来店 {numbers.rebook.n}件中 {numbers.rebook.hit}件{numbers.rebook.rate != null ? `（${numbers.rebook.rate}%）` : ''}</li>}
+            {numbers?.customers != null && <li>顧客：{numbers.customers}人（顧客一覧の「すべて」と同じ数）</li>}
+            {numbers?.lineLinked != null && <li>お店のLINEでつながっているお客様：{numbers.lineLinked}人（顧客一覧の「お店のLINE」の印の方）</li>}
           </ul>
+          <details className="cp-details">
+            <summary>この数字の数え方</summary>
+            <ul className="cp-done" style={{ lineHeight: 1.8 }}>
+              <li><b>次回予約率（会計時）</b>：来店日が直近{numbers?.rebook?.days || 90}日（昨日まで）の来店のうち、来店日〜翌日に、同じお客様の次の予約が入った割合。会員もFineme未登録のお客様も、グループレッスンも含みます。キャンセル・お断り・期限切れになった予約は数えません。「接客の引き出し」の数字と同じです</li>
+              <li><b>顧客</b>：顧客一覧の「すべて」と同じ数え方（一覧から外した方・非表示にした方を除き、Fineme未登録の方を含む）</li>
+              <li><b>お店のLINEでつながっているお客様</b>：お店の公式LINEと連携済みで、顧客一覧に出ているお客様。顧客一覧の「お店のLINE」の印、絞り込み「LINE：お店のLINEと連携中」で同じ方を確かめられます</li>
+              <li><b>お客様の段階</b>：New Me Log（お客様の来店記録）の来店回数・最後に来た日からの日数・いつもの通う間隔（お客様が決めた間隔→お店のおすすめの間隔→どちらも無ければ56日の順）で分けます。常連は2回以上来た方で、間隔の8割までが「順調」、1.2倍までが「そろそろ」、それを過ぎると「間隔を過ぎている」です。休眠は最後の来店から{numbers?.noVisitDays || 90}日以上（「来店設定」で変えられます）。日がたつと次の段階に移ります{stages?.length ? '：' : ''}{(stages || []).map(st => `${st.label}＝${st.hint}`).join('／')}</li>
+              <li><b>売上の記録・予約リクエスト</b>：今日を含む直近30日に記録された件数（売上管理・予約リクエストの記録から）</li>
+            </ul>
+          </details>
           <p className="cc-muted">Fineme上に記録されている分だけの数字です。記録が少ないと、実際のお店の動きとは差が出ます。</p>
         </section>
       )}
@@ -572,7 +586,13 @@ export default function ConsultantPanel() {
 
       <section className="card stack" style={{ padding: '24px', gap: '10px' }}>
         <details className="cp-details">
-          <summary>Finemeの準備状況（{readiness.progress.done} / {readiness.progress.total}）</summary>
+          {/* 名前を分ける（2026-11-30 再評価：「準備状況 6/10」が初期設定の「8/10」「公開まで 4/6」と別物なのに区別できなかった） */}
+          <summary>Finemeの活用ステップ・ゴール別（{readiness.progress.done} / {readiness.progress.total}）</summary>
+          {numbers?.setup && (
+            <p className="cc-muted" style={{ margin: '8px 0 0' }}>
+              初期設定とは別の数字です。初期設定は、全体 {numbers.setup.done} / {numbers.setup.total}（うち公開までの必須 {numbers.setup.launchDone} / {numbers.setup.launchTotal}）。こちらは、選んだゴールに合わせて Finemeの機能をどこまで使っているかを数えています。
+            </p>
+          )}
           <p className="cc-muted" style={{ margin: '8px 0 10px' }}>これはゴールそのものではなく、Finemeの機能をどこまで使っているかの事実です。必要だと思ったものだけ整えてください。使わなくても、他の機能は問題なく動きます。</p>
           <ol className="cp-steps">
             {readiness.steps.map(s => (

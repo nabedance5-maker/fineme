@@ -4,7 +4,7 @@
 // 「あとで」は2週間出さない・「今はやらない」は二度と出さない（/api/provider/suggestions）。
 // 右下のAIコンサルの吹き出しも同じ提案を使う（window.__finemeSuggest）。
 import { useCallback, useEffect, useState } from 'react';
-import { goToTab } from './consultant-api';
+import { consultantApi, goToTab } from './consultant-api';
 import { OPEN_WIZARD_EVENT } from './SetupWizard';
 
 export const SUGGEST_STATE_EVENT = 'pd-suggest-state';
@@ -47,6 +47,7 @@ const CSS = `
 
 export default function StoreSuggestion() {
   const [s, setS] = useState(null);
+  const [task, setTask] = useState(null); // ルールの提案が無い時の、AIコンサルの「今日やること」1件（2026-11-30 再評価）
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -54,6 +55,15 @@ export default function StoreSuggestion() {
     const next = d?.suggestion || null;
     setS(next);
     try { window.__finemeSuggest = next; window.dispatchEvent(new Event(SUGGEST_STATE_EVENT)); } catch {}
+    // 今日の業務にも毎日1件出す（2026-11-30 再評価：提案がAIコンサルの中にしか無く、毎日開く今日の業務に出ていなかった）。
+    // ルールの提案が無い時は、AIコンサルの「今日やること」から、今日・期限切れのものを優先して1件
+    if (!next) {
+      try {
+        const d = await consultantApi('');
+        const open = (d?.enabled === false ? [] : d?.tasks || []).filter(t => t.status === 'open');
+        setTask(open.find(t => t.bucket === 'today' || t.bucket === 'missed') || open[0] || (d && d.enabled !== false ? { empty: true } : null));
+      } catch { setTask(null); }
+    } else setTask(null);
   }, []);
 
   useEffect(() => {
@@ -72,6 +82,21 @@ export default function StoreSuggestion() {
     load();
   }
 
+  if (!s && task) {
+    return (
+      <section className="ss" id="store-suggest" aria-labelledby="ss-k">
+        <style>{CSS}</style>
+        <div>
+          <span className="ss-k" id="ss-k">AIコンサルの今日やること</span>
+          <p className="ss-t">{task.empty ? 'お店のゴールと実データから、今日やることをAIコンサルが考えます。' : task.title}</p>
+        </div>
+        <div className="ss-acts">
+          {!task.empty && task.tab && task.tab !== 'consultant' && <button type="button" className="ss-go" onClick={() => goToTab(task.tab)}>その画面を開く</button>}
+          <button type="button" className={task.empty || !task.tab || task.tab === 'consultant' ? 'ss-go' : 'ss-later'} onClick={() => goToTab('consultant')}>AIコンサルを開く</button>
+        </div>
+      </section>
+    );
+  }
   if (!s) return null;
   return (
     <section className="ss" id="store-suggest" aria-labelledby="ss-k">
