@@ -173,7 +173,7 @@ export default function HomePage() {
           position: relative;
           padding: 120px 20px 100px;
           background:
-            #0d1117;
+            #0d1117 url('/images/hero-top-pc.svg') center / cover no-repeat;
           overflow: hidden;
           text-align: center;
           display: flex;
@@ -191,6 +191,9 @@ export default function HomePage() {
           height: 700px;
           background: radial-gradient(circle, rgba(13,17,23,0.45) 0%, transparent 65%);
           pointer-events: none;
+        }
+        @media (max-width: 768px) {
+          .hero-nav { background-image: url('/images/hero-top-sp.svg'); }
         }
         .hero-nav-inner { position: relative; z-index: 1; max-width: 640px; margin: 0 auto; }
         .hero-nav-brand {
