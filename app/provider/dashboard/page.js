@@ -275,6 +275,9 @@ const DASHBOARD_CSS = `
       @media (max-width: 1024px) and (min-width: 769px) { .pd-main { padding: 20px 18px; } }
       /* 予約の受付設定はメニューの「店舗設定」と予約カレンダーの上のボタンから開く（同じ画面の入口が「予約」にも重なっていたので1つにした。2026-11-30） */
       .pd-rail-panel .tab-btn[data-tab="slots"] { display: none !important; }
+      .pd-crumb { margin: -6px 0 10px; font-size: 11.5px; color: rgba(26,20,16,0.55); letter-spacing: .02em; }
+      .pd-crumb:empty { display: none; }
+      .pd-wizard-on .pd-crumb { display: none; }
       .pd-help-link { display: block; width: 100%; margin: 10px 0 0; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(201,168,76,0.4); background: rgba(201,168,76,0.08); color: #e8cf7e; font-size: 12px; font-weight: 700; text-align: left; cursor: pointer; }
       .pd-help-link:hover { background: rgba(201,168,76,0.16); }
       .pd-topbar-help { flex-shrink: 0; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(201,168,76,0.55); background: transparent; color: #e8cf7e; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; }
@@ -1039,6 +1042,19 @@ export default function ProviderDashboardPage() {
       document.getElementById('tab-memberships')?.classList.toggle('mbr-plans-only', plansOnly);
       if (btn) btn.classList.add('active');
       if (pane) pane.classList.add('active');
+      renderCrumb(tabId);
+    }
+    // いまの画面がメニューのどこにあるか（2026-11-30 初回利用評価：上のバーのショートカットや画面内のボタンから開くと、
+    // メニュー上の正規の場所が分からなくなっていた。例：接客の引き出しは「顧客」の中）。メニューの実際の置き場所から作るので、お店が並べ替えても合う
+    function renderCrumb(tabId) {
+      const el = document.getElementById('pd-crumb');
+      if (!el) return;
+      const key = tabId === 'slots' ? 'booking-settings' : tabId;
+      const btn = document.querySelector(`.pd-rail-panel .tab-btn[data-tab="${key}"]`);
+      const cat = btn?.closest('.pd-panel-section')?.dataset.panel;
+      const catLabel = cat ? document.querySelector(`.pd-rail-btn[data-category="${cat}"]`)?.textContent.trim() : '';
+      const label = btn ? [...btn.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() : '';
+      el.textContent = catLabel && label ? `メニューの場所：${catLabel} ＞ ${label}` : '';
     }
     document.querySelectorAll('.tab-btn').forEach(btn => {
       // ログアウトボタンなど、実際のタブに対応しない.tab-btn（見た目を揃えるために
@@ -1297,6 +1313,8 @@ export default function ProviderDashboardPage() {
         });
       });
       groupStoreSection(orderOverrides);
+      // お店の並べ替えでタブの置き場所が変わったら、画面の上の「メニューの場所」も合わせる
+      try { const cur = document.querySelector('.pd-rail-panel .tab-btn.active[data-tab]')?.dataset.tab; if (cur) renderCrumb(cur); } catch {}
       // 非表示にしたタブがあれば、サイドメニューの「非表示」を出す
       const hiddenSection = document.querySelector('.pd-panel-section[data-panel="hidden"]');
       const hiddenRailBtn = document.getElementById('pd-rail-hidden-btn');
@@ -17875,6 +17893,7 @@ export default function ProviderDashboardPage() {
             {/* 初期設定ガイド（2026-11-26）：上に細い帯で「次はここ」。いつでも閉じられる。手順の画面では「この画面でやること」 */}
             {/* 初期設定ウィザード（2026-11-30）：本物の設定画面を下に出し、上の帯で順に進める。開いている間は上の帯（SetupGuide）は隠れる */}
             <SetupWizard />
+            <p id="pd-crumb" className="pd-crumb" aria-live="polite"></p>
             <SetupGuide />
             {/* 初回チュートリアル（タブごとに初回のみ表示） */}
             <div id="tab-tutorial-banner" />

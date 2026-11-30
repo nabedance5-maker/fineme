@@ -25,11 +25,16 @@ export async function GET(request) {
   if (a.staff) return Response.json({ suggestion: null });
   const st = await loadSetupState(supabase, a.pid);
   if (!st) return Response.json({ error: 'お店が見つかりません' }, { status: 404 });
+  // 数え方（理由に出す数字。2026-11-30）
+  //   resv30   ：直近30日に届いた予約（届いた日で数える。キャンセル・お断り・期限切れは除く）
+  //   visited30：直近30日に来店した件数（来店した日で数える。概況の「来店完了数」と同じ：来店の記録日→確定日→予約日の順）
   const since = new Date(Date.now() - 30 * 86400000).toISOString();
-  const sinceDate = since.slice(0, 10);
+  const sinceDate = new Date(Date.now() + 9 * 3600000 - 30 * 86400000).toISOString().slice(0, 10);
   const [resv, visited] = await Promise.all([
-    supabase.from('reservations').select('id', head).eq('provider_id', a.pid).gte('created_at', since),
-    supabase.from('reservations').select('id', head).eq('provider_id', a.pid).eq('status', 'visited').gte('reserved_date', sinceDate),
+    supabase.from('reservations').select('id', head).eq('provider_id', a.pid).gte('created_at', since)
+      .not('status', 'in', '(cancelled,rejected,expired)'),
+    supabase.from('reservations').select('id', head).eq('provider_id', a.pid).eq('status', 'visited')
+      .or(`visited_at.gte."${since}",and(visited_at.is.null,confirmed_date.gte.${sinceDate}),and(visited_at.is.null,confirmed_date.is.null,reserved_date.gte.${sinceDate})`),
   ]);
   const m = {
     status: st.status,
