@@ -256,10 +256,13 @@ export default function HomePage() {
           .hero-nav-cta-pair { grid-template-columns: 1fr; }
         }
         .hero-gender-col {
-          background: rgba(255,255,255,0.04);
-          border: 1px solid rgba(255,255,255,0.1);
+          background: rgba(10,13,18,0.42);
+          -webkit-backdrop-filter: blur(10px);
+          backdrop-filter: blur(10px);
+          border: 1px solid rgba(255,255,255,0.14);
           border-radius: 12px;
           padding: 16px 14px 14px;
+          box-shadow: 0 4px 24px rgba(0,0,0,0.25);
         }
         .hero-gender-col--male { border-color: rgba(236,232,223,0.138); }
         .hero-gender-col--female { border-color: rgba(200,100,140,0.25); }
@@ -271,8 +274,9 @@ export default function HomePage() {
           margin: 0 0 10px;
           text-align: center;
         }
-        .hero-gender-col--male .hero-gender-label { color: rgba(200,164,90,0.7); }
-        .hero-gender-col--female .hero-gender-label { color: rgba(200,100,140,0.8); }
+        .hero-gender-label { text-shadow: 0 1px 6px rgba(0,0,0,0.65); }
+        .hero-gender-col--male .hero-gender-label { color: rgba(216,182,106,0.95); }
+        .hero-gender-col--female .hero-gender-label { color: rgba(232,150,180,0.95); }
         .hero-gender-btns { display: flex; flex-direction: column; gap: 6px; }
         .hero-nav-cta {
           display: flex;
@@ -291,9 +295,12 @@ export default function HomePage() {
           border: 1.5px solid rgba(236,232,223,0.3);
         }
         .hero-nav-cta--mirror-m {
-          background: transparent;
-          border: 1.5px solid rgba(236,232,223,0.22);
-          color: rgba(200,164,90,0.9);
+          background: rgba(13,17,23,0.45);
+          -webkit-backdrop-filter: blur(6px);
+          backdrop-filter: blur(6px);
+          border: 1.5px solid rgba(200,164,90,0.55);
+          color: #d8b66a;
+          text-shadow: 0 1px 4px rgba(0,0,0,0.5);
         }
         .hero-nav-cta--scan-f {
           background: rgba(200,100,140,0.85);
@@ -301,9 +308,12 @@ export default function HomePage() {
           border: 1.5px solid rgba(200,100,140,0.85);
         }
         .hero-nav-cta--mirror-f {
-          background: transparent;
-          border: 1.5px solid rgba(200,100,140,0.4);
-          color: rgba(220,140,170,0.9);
+          background: rgba(13,17,23,0.45);
+          -webkit-backdrop-filter: blur(6px);
+          backdrop-filter: blur(6px);
+          border: 1.5px solid rgba(200,100,140,0.6);
+          color: rgba(240,170,195,1);
+          text-shadow: 0 1px 4px rgba(0,0,0,0.5);
         }
         .hero-nav-cta-main { font-size: 13px; font-weight: 700; }
         .hero-nav-cta-sub { font-size: 10px; font-weight: 500; opacity: .75; letter-spacing: .03em; }
