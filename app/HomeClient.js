@@ -173,7 +173,7 @@ export default function HomePage() {
           position: relative;
           padding: 120px 20px 100px;
           background:
-            #0d1117 url('/images/hero-top-pc.svg') center / cover no-repeat;
+            #0d1117 url('/images/hero-top-pc.svg') center / contain no-repeat;
           overflow: hidden;
           text-align: center;
           display: flex;
