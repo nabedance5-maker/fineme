@@ -370,7 +370,7 @@ export default function AdminProvidersPage() {
                   <option value="B">B・スタンダード（¥7,000/月）</option>
                   <option value="C">C・プレミアム（¥10,000/月）</option>
                   <option value="special">【特例無料】有料機能すべて使用可（支払いなし・期限も付けられる）</option>
-                  <option value="monitor">【無料モニター】{MONITOR_CAMPAIGN.planKey}を3か月無料・終わると自動で未契約に（課金なし）</option>
+                  <option value="monitor">【無料モニター】{MONITOR_CAMPAIGN.planKey}を無料（12/15までの応募は3か月・12/16からの応募は1か月）・終わると自動で未契約に（課金なし）</option>
                 </select>
               </div>
               <div className="form-field" id="special-until-row" style={{ display: 'none' }}><label htmlFor="special-until-input">特例無料の期限（空欄なら期限なし）</label>

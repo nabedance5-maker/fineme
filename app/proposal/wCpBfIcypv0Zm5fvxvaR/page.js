@@ -11,7 +11,7 @@
 // PDF は、このページを ?print=1（動きを止め、よくある質問を開き、期限つきのモニター募集を外した状態）で書き出したもの。文面を変えたら PDF も作り直す。
 import './proposal.css';
 import { PROVIDER_PLANS } from '@/lib/provider-plans';
-import { MONITOR_CAMPAIGN, isMonitorOpen, monitorDeadlineLabel } from '@/lib/monitor-campaign';
+import { MONITOR_CAMPAIGN, isMonitorOpen, monitorDeadlineLabel, monitorDeadlineShort, monitorPhase } from '@/lib/monitor-campaign';
 import ProposalFx, { NoticeDemo, ReachDemo, AiDemo, RoiCalc } from './ProposalFx';
 
 export const dynamic = 'force-dynamic';
@@ -473,7 +473,7 @@ export default async function ProposalPage(props) {
         <section className="pp-sec pp-offer-sec" id="monitor" data-track-section="monitor">
           <div className="pp-wrap pp-narrow">
             <div className="pp-offer" data-reveal>
-              <div className="pp-offer-label">{MONITOR_CAMPAIGN.slots}店舗限定・{monitorDeadlineLabel()}まで</div>
+              <div className="pp-offer-label">{MONITOR_CAMPAIGN.slots}店舗限定・{monitorPhase().legacyWording ? `${monitorDeadlineLabel()}まで` : monitorDeadlineShort()}</div>
               <h2 className="pp-offer-h">無料モニター店舗を募集しています</h2>
               <div className="pp-offer-big"><span>{monitorPlan.label}プラン</span><b>{MONITOR_CAMPAIGN.months}か月 無料</b><small>通常 月¥{monitorPlan.price}</small></div>
               <ul className="pp-offer-points">

@@ -2,7 +2,7 @@
 // DELETE /api/admin/providers/[id] - 掲載者削除（運営用・Supabase認証ユーザーも削除）
 import { getSupabase } from '@/lib/supabase';
 import { contractActive, monitorUntilFrom, specialUntilFromDate } from '@/lib/provider-contract';
-import { MONITOR_CAMPAIGN } from '@/lib/monitor-campaign';
+import { MONITOR_CAMPAIGN, monitorMonthsFor } from '@/lib/monitor-campaign';
 import { PREFECTURES } from '@/lib/customer-profile';
 import { geocodeAddress } from '@/lib/geocode';
 import { checkReferralCode } from '@/lib/referral-code';
@@ -89,7 +89,7 @@ export async function PATCH(request, props) {
     if (!cur) return Response.json({ error: 'お店が見つかりません' }, { status: 404 });
     oldPlanForUpsell = cur.plan;
     if (updates.plan === 'free') updates.plan = 'A';
-    // 無料モニター（2026-11-16）：MONITOR_CAMPAIGN.planKey のプラン（2026-11-26〜C）を3か月無料。期限が来たら /api/cron/monitor-expiry が未契約に戻す（自動で有料にはしない）。
+    // 無料モニター（2026-11-16）：MONITOR_CAMPAIGN.planKey のプラン（2026-11-26〜C）を無料（月数は応募日の期による）。期限が来たら /api/cron/monitor-expiry が未契約に戻す（自動で有料にはしない）。
     // すでにモニター中なら期限はそのまま（編集画面で保存し直しても延びない）。月額を払っているお店はモニターにできない
     if (updates.plan === 'monitor') {
       monitorChange = true;
@@ -100,9 +100,12 @@ export async function PATCH(request, props) {
         if (cur.stripe_subscription_id && ['active', 'trialing', 'past_due'].includes(cur.billing_status)) {
           return Response.json({ error: 'このお店は月額プランを契約中のため、無料モニターにできません' }, { status: 400 });
         }
+        // 無料の月数は「応募した日」の期のもの（lib/monitor-campaign.js）。このお店のモニター応募が無ければ今日の期
+        const { data: inq } = await supabase.from('provider_inquiries').select('created_at')
+          .eq('provider_id', id).eq('desired_plan', 'monitor').order('created_at', { ascending: true }).limit(1).maybeSingle();
         Object.assign(updates, {
           plan: MONITOR_CAMPAIGN.planKey, billing_status: 'monitor',
-          monitor_started_at: new Date().toISOString(), monitor_until: monitorUntilFrom().toISOString(),
+          monitor_started_at: new Date().toISOString(), monitor_until: monitorUntilFrom(new Date(), monitorMonthsFor(inq?.created_at)).toISOString(),
           monitor_notified_14_at: null, monitor_notified_3_at: null, monitor_ended_at: null,
         });
       }

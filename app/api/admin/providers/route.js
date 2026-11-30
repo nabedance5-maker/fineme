@@ -1,7 +1,7 @@
 // GET /api/admin/providers - 全掲載者一覧（運営用）
 // POST /api/admin/providers - 掲載者新規登録（パスワード設定リンクのメールを自動送信。inquiry_id があれば、その問い合わせと結びつける）
 import { monitorUntilFrom, specialUntilFromDate } from '@/lib/provider-contract';
-import { MONITOR_CAMPAIGN } from '@/lib/monitor-campaign';
+import { MONITOR_CAMPAIGN, monitorMonthsFor } from '@/lib/monitor-campaign';
 import { PREFECTURES } from '@/lib/customer-profile';
 import { geocodeAddress } from '@/lib/geocode';
 import { getSupabase } from '@/lib/supabase';
@@ -65,6 +65,17 @@ export async function POST(request) {
     const cityVal = pref && city ? String(city).trim().slice(0, 40) || null : null;
     const geo = pref ? await geocodeAddress([pref, cityVal]) : null;
 
+    // 無料モニターの月数は「応募した日」の期のもの（lib/monitor-campaign.js。第1期＝3か月・第2期＝1か月）。問い合わせから作る時はその応募日、無ければ今日
+    let monitorMonths = null;
+    if (plan === 'monitor') {
+      let appliedAt = null;
+      if (inquiry_id) {
+        const { data: inq } = await supabase.from('provider_inquiries').select('created_at').eq('id', inquiry_id).maybeSingle();
+        appliedAt = inq?.created_at || null;
+      }
+      monitorMonths = monitorMonthsFor(appliedAt);
+    }
+
     // providersテーブルに登録
     const { data, error } = await supabase
       .from('providers')
@@ -79,10 +90,10 @@ export async function POST(request) {
         photo_url, email,
         line_user_id: line_user_id || null,
         // 特例無料以外は「お店が申し込むまで使えない」状態で作る（billing_status は Stripe が決める）
-        // 無料モニター（2026-11-16）：MONITOR_CAMPAIGN.planKey のプラン（2026-11-26〜C）を3か月無料。期限が来たら cron が未契約に戻す
+        // 無料モニター（2026-11-16）：MONITOR_CAMPAIGN.planKey のプラン（2026-11-26〜C）を無料（月数は応募日の期による）。期限が来たら cron が未契約に戻す
         plan: plan === 'special' ? 'special' : plan === 'monitor' ? MONITOR_CAMPAIGN.planKey : (['A', 'B', 'C'].includes(plan) ? plan : 'A'),
         billing_status: plan === 'special' ? 'active' : plan === 'monitor' ? 'monitor' : null,
-        ...(plan === 'monitor' ? { monitor_started_at: new Date().toISOString(), monitor_until: monitorUntilFrom().toISOString() } : {}),
+        ...(plan === 'monitor' ? { monitor_started_at: new Date().toISOString(), monitor_until: monitorUntilFrom(new Date(), monitorMonths).toISOString() } : {}),
         ...(specialUntil ? { special_until: specialUntil.toISOString() } : {}),
         published: false,
         referral_code: referral_code || null, // nullならトリガーで自動生成

@@ -3,7 +3,7 @@ import { axisGlyph } from '@/lib/axis-glyph';
 import { PROVIDER_PLANS as PLANS } from '@/lib/provider-plans';
 import { RevealScope, HeroDemo, CountUp, RoiCalculator, StickyCta, IndustryTabs } from './JoinFx';
 import RefCapture from './RefCapture';
-import { MONITOR_CAMPAIGN, REPEAT_CHECK, isMonitorOpen, monitorDeadlineLabel } from '@/lib/monitor-campaign';
+import { MONITOR_CAMPAIGN, REPEAT_CHECK, isMonitorOpen, monitorDeadlineLabel, monitorDeadlineShort } from '@/lib/monitor-campaign';
 
 export const metadata = {
   alternates: { canonical: 'https://www.fineme.me/provider/join' },
@@ -226,12 +226,11 @@ function MonitorCampaign({ refCode }) {
 // FV最上部の細い告知（2026-11-18）。締切を過ぎると isMonitorOpen が false になり自動で消える
 function MonitorBanner() {
   if (!isMonitorOpen()) return null;
-  const [, m, d] = MONITOR_CAMPAIGN.deadline.split('-').map(Number);
   return (
     <div className="pj-mbanner">
       <div className="pj-container pj-mbanner-in">
         <span className="pj-mbanner-dot" aria-hidden="true" />
-        <span className="pj-mbanner-text">無料モニター店舗を募集中<span className="pj-keep">（{MONITOR_CAMPAIGN.slots}店限定・{m}月{d}日締切）</span></span>
+        <span className="pj-mbanner-text">無料モニター店舗を募集中<span className="pj-keep">（{MONITOR_CAMPAIGN.slots}店限定・{monitorDeadlineShort(false)}）</span></span>
         <a href="#monitor" className="pj-mbanner-link">詳しく見る</a>
       </div>
     </div>
