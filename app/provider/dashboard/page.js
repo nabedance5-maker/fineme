@@ -265,7 +265,14 @@ const DASHBOARD_CSS = `
       @media (max-width: 640px) {
         .cal-day-grid { --cal-col-min: 90px; }
       }
-      @media (max-width: 900px) {
+      /* メニューを出したままにする幅（2026-11-30 初回利用評価：画面を移るたびにメニューが閉じ、☰→大分類→小分類の3クリックが毎回要った）。
+         901px以上だったのを769px以上に広げ、タブレットの横向きや狭いウィンドウでもメニューを出したままにする */
+      @media (max-width: 1024px) and (min-width: 769px) { .pd-main { padding: 20px 18px; } }
+      /* 予約の受付設定はメニューの「店舗設定」と予約カレンダーの上のボタンから開く（同じ画面の入口が「予約」にも重なっていたので1つにした。2026-11-30） */
+      .pd-rail-panel .tab-btn[data-tab="slots"] { display: none !important; }
+      .pd-panel-sub { margin: 10px 4px 2px; padding: 0 8px; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; color: rgba(255,255,255,0.42); }
+      .pd-panel-sub:first-child { margin-top: 2px; }
+      @media (max-width: 768px) {
         .pd-topbar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: #0a0f1e; border-bottom: 1px solid rgba(201,168,76,0.15); position: fixed; top: 0; left: 0; right: 0; z-index: 40; }
         .pd-topbar-shortcut-btn { flex-shrink: 0; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(201,168,76,0.3); background: rgba(201,168,76,0.08); color: #c9a84c; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; }
         .pd-topbar-shortcut-btn:active { background: rgba(201,168,76,0.2); }
@@ -906,7 +913,7 @@ const DASHBOARD_CSS = `
       #lb-tools #cls-board-card { display: none; }
       /* 予約カレンダーから開く予約の受付設定（2026-10-21） */
       .tab-btn[data-tab="slots"] { display: none !important; }
-      .cal-bs-bar { display: flex; justify-content: flex-end; margin: 8px 0 10px; }
+      .cal-bs-bar { display: flex; justify-content: flex-end; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin: 8px 0 10px; }
       .cal-bs-bar .btn { font-size: 12px; padding: 6px 12px; }
       .cal-booking-settings { margin-top: 16px; padding-top: 14px; border-top: 2px solid rgba(26,20,16,0.1); }
       .cal-bs-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 15px; color: #1a1410; }
@@ -1281,11 +1288,46 @@ export default function ProviderDashboardPage() {
           if (btn) section.appendChild(btn);
         });
       });
+      groupStoreSection(orderOverrides);
       // 非表示にしたタブがあれば、サイドメニューの「非表示」を出す
       const hiddenSection = document.querySelector('.pd-panel-section[data-panel="hidden"]');
       const hiddenRailBtn = document.getElementById('pd-rail-hidden-btn');
       if (hiddenSection && hiddenRailBtn) hiddenRailBtn.style.display = hiddenSection.children.length ? '' : 'none';
       window.__pdSyncRails?.();
+    }
+
+    // 店舗設定の16項目を見出しでまとめる（2026-11-30 初回利用評価）。お店が自分で並べ替えている時は、その並びを崩さないよう見出しを付けない
+    const STORE_GROUPS = [
+      { label: 'お店の基本', keys: ['profile', 'business-hours', 'staff', 'publish'] },
+      { label: '予約', keys: ['booking-settings', 'resources', 'lockers'] },
+      { label: 'メニュー・料金', keys: ['service', 'packages', 'membership-plans'] },
+      { label: '公開ページ', keys: ['appeal-settings', 'page-design', 'landing', 'stories', 'widget'] },
+      { label: 'データ', keys: ['data'] },
+    ];
+    function groupStoreSection(orderOverrides) {
+      const section = document.querySelector('.pd-panel-section[data-panel="store"]');
+      if (!section) return;
+      section.querySelectorAll('.pd-panel-sub').forEach(el => el.remove());
+      if (orderOverrides?.store?.length) return;
+      const placed = new Set();
+      STORE_GROUPS.forEach(g => {
+        const btns = g.keys.map(k => section.querySelector(`.tab-btn[data-tab="${k}"]`)).filter(Boolean);
+        if (!btns.length) return;
+        const h = document.createElement('div');
+        h.className = 'pd-panel-sub';
+        h.textContent = g.label;
+        section.appendChild(h);
+        btns.forEach(b => { section.appendChild(b); placed.add(b); });
+      });
+      // 別の分類から移してきたタブなど、どの見出しにも入らないものは最後に「その他」で
+      const rest = [...section.querySelectorAll('.tab-btn')].filter(b => !placed.has(b));
+      if (rest.length) {
+        const h = document.createElement('div');
+        h.className = 'pd-panel-sub';
+        h.textContent = 'その他';
+        section.appendChild(h);
+        rest.forEach(b => section.appendChild(b));
+      }
     }
 
     function applySidebarOrder(prefs) {
@@ -2209,6 +2251,14 @@ export default function ProviderDashboardPage() {
         const el = document.getElementById('profile-form').elements[k];
         if (el) el.value = provider[k] || '';
       });
+      // 固定の住所がない（2026-11-30）：チェックがあれば都道府県の「＊」を消す
+      const noFixedEl = document.getElementById('profile-no-fixed-address');
+      if (noFixedEl) {
+        noFixedEl.checked = !!provider.no_fixed_address;
+        const syncReq = () => { const r = document.getElementById('profile-pref-required'); if (r) r.style.display = noFixedEl.checked ? 'none' : ''; };
+        syncReq();
+        noFixedEl.onchange = syncReq;
+      }
       // 都道府県に連動して市区町村セレクトを更新し、保存済みの市区町村を選択
       const prefEl = document.getElementById('profile-form').elements['prefecture'];
       const cityEl = document.getElementById('profile-city-select');
@@ -2704,6 +2754,7 @@ export default function ProviderDashboardPage() {
       const data = Object.fromEntries(fd);
       // boolean
       data.online_available = !!e.target.querySelector('[name=online_available]')?.checked;
+      data.no_fixed_address = !!e.target.querySelector('[name=no_fixed_address]')?.checked;
       // numbers
       if (data.price_from) data.price_from = Number(data.price_from) || null;
       // arrays
@@ -11704,7 +11755,7 @@ export default function ProviderDashboardPage() {
           note.textContent = '見た目の確認用。契約は変わりません';
           box.append(note);
         }
-        if (window.matchMedia('(max-width: 900px)').matches) { box.style.left = '12px'; box.style.bottom = '76px'; }
+        if (window.matchMedia('(max-width: 768px)').matches) { box.style.left = '12px'; box.style.bottom = '76px'; }
         document.body.appendChild(box);
       }
 
@@ -11783,6 +11834,8 @@ export default function ProviderDashboardPage() {
           }
         });
 
+        // オフにしたタブが店舗設定から抜けた後の見出しを付け直す（中身の無い見出しを残さない）
+        try { groupStoreSection(dashboardPrefs?.tab_order_overrides || {}); } catch {}
         const hiddenSection = document.querySelector('.pd-panel-section[data-panel="hidden"]');
         const hiddenRailBtn = document.getElementById('pd-rail-hidden-btn');
         if (hiddenSection && hiddenRailBtn) {
@@ -12396,20 +12449,45 @@ export default function ProviderDashboardPage() {
       if (!res.ok) { document.getElementById('requests-list').innerHTML = authErrorHtml(res); window.__pdMarkTabReady?.('requests'); return; }
       const items = await res.json();
       _allRequests = items;
-      // でお要望2026-09-25：「既読一覧見れるといいですね」。バッジは元々pending件数
-      // だったが、pendingでも一度確認済みなら店舗側は気にしなくていい。未読件数（＝
-      // viewed_atが無いもの）に変更し、既読/未読の区別自体は一覧側の未読ドットで見る。
-      const unread = items.filter(r => !r.viewed_at).length;
-      const b = document.getElementById('requests-badge');
-      if (b) { b.textContent = unread || ''; b.style.display = unread > 0 ? 'inline' : 'none'; }
+      // バッジは「対応が必要なもの」だけ（2026-11-30 初回利用評価：バッジ21件の大半が来店済み・キャンセル済みで、
+      // 本当に対応が要るものが埋もれていた）。来店済み・キャンセル・期限切れ・お断りは、開いていなくても既読にする。
+      autoReadClosedRequests(items);
+      if (!reqSegTouched) reqSeg = items.some(reqNeedsAction) ? 'action' : 'all';
+      syncRequestsBadge();
       applyRequestFilters();
       window.__pdMarkTabReady?.('requests');
     }
 
+    // 対応が必要なもの（2026-11-30）：返答待ち、または未読でこれからの予約（承認済み・代替提案中）。
+    // 来店済み・キャンセル・期限切れ・お断り・無断キャンセルは終わったものなので数えない
+    const REQ_CLOSED = ['visited', 'cancelled', 'expired', 'rejected', 'no_show'];
+    function reqNeedsAction(r) {
+      if (r.status === 'pending') return true;
+      if (r.viewed_at || REQ_CLOSED.includes(r.status)) return false;
+      const d = reqDateOf(r);
+      return !d || d >= new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+    }
+    function syncRequestsBadge() {
+      const n = _allRequests.filter(reqNeedsAction).length;
+      const b = document.getElementById('requests-badge');
+      if (b) { b.textContent = n || ''; b.style.display = n > 0 ? 'inline' : 'none'; b.title = n ? `対応が必要な予約リクエスト ${n}件` : ''; }
+    }
+    // 終わった予約の未読は、画面の上でも記録の上でも既読にする（記録できるのはオーナーのログインだけ。スタッフは画面の上だけ）
+    function autoReadClosedRequests(items) {
+      const ids = items.filter(r => !r.viewed_at && REQ_CLOSED.includes(r.status)).map(r => r.id);
+      if (!ids.length) return;
+      const now = new Date().toISOString();
+      items.forEach(r => { if (!r.viewed_at && REQ_CLOSED.includes(r.status)) r.viewed_at = now; });
+      const tk = getSupabaseToken();
+      if (tk) fetch('/api/provider/reservations/view-bulk', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tk}` }, body: JSON.stringify({ ids: ids.slice(0, 1000) }) }).catch(() => {});
+    }
+
     // ステータス別のタブ（でお要望 2026-10-19）。件数と未読数を出す
     let reqSeg = 'all';
+    let reqSegTouched = false;
     const reqSelected = new Set();
     const REQ_SEGS = [
+      { key: 'action', label: '要対応', test: reqNeedsAction },
       { key: 'all', label: 'すべて', test: () => true },
       { key: 'unread', label: '未読', test: r => !r.viewed_at },
       { key: 'pending', label: '返答待ち', test: r => r.status === 'pending' },
@@ -12426,12 +12504,12 @@ export default function ProviderDashboardPage() {
       sel.innerHTML = REQ_SEGS.map(sg => {
         const list = _allRequests.filter(sg.test);
         // 0件の分類も出す（でお指摘 2026-10-19：出さないと、その分類自体が無いと勘違いされる）
-        const unread = sg.key === 'unread' || sg.key === 'all' ? 0 : list.filter(r => !r.viewed_at).length;
-        const label = sg.key === 'all' ? `ステータス：すべて（${list.length}）` : `${sg.label}（${list.length}${unread ? `・未読${unread}` : ''}）`;
+        const unread = sg.key === 'unread' || sg.key === 'all' || sg.key === 'action' ? 0 : list.filter(r => !r.viewed_at).length;
+        const label = sg.key === 'all' ? `ステータス：すべて（${list.length}）` : sg.key === 'action' ? `要対応（${list.length}）※バッジの数` : `${sg.label}（${list.length}${unread ? `・未読${unread}` : ''}）`;
         return `<option value="${sg.key}"${reqSeg === sg.key ? ' selected' : ''}>${label}</option>`;
       }).join('');
     }
-    document.getElementById('req-seg-select')?.addEventListener('change', e => { reqSeg = e.target.value; reqSelected.clear(); applyRequestFilters(); });
+    document.getElementById('req-seg-select')?.addEventListener('change', e => { reqSeg = e.target.value; reqSegTouched = true; reqSelected.clear(); applyRequestFilters(); });
 
     function applyRequestFilters() {
       const kwFilter = (document.getElementById('req-filter-kw')?.value || '').toLowerCase().trim();
@@ -12488,9 +12566,7 @@ export default function ProviderDashboardPage() {
       const now = new Date().toISOString();
       _allRequests.forEach(r => { if (reqSelected.has(r.id)) r.viewed_at = unread ? null : (r.viewed_at || now); });
       reqSelected.clear();
-      const unreadCount = _allRequests.filter(r => !r.viewed_at).length;
-      const badge = document.getElementById('requests-badge');
-      if (badge) { badge.textContent = unreadCount || ''; badge.style.display = unreadCount > 0 ? 'inline' : 'none'; }
+      syncRequestsBadge();
       showToast(unread ? `${ids.length}件を未読に戻しました` : `${ids.length}件を既読にしました`);
       applyRequestFilters();
     }
@@ -12512,6 +12588,7 @@ export default function ProviderDashboardPage() {
         if (res.ok) {
           const data = await res.json();
           r.viewed_at = data.viewed_at;
+          syncRequestsBadge();
           applyRequestFilters();
         }
       } catch {}
@@ -12523,7 +12600,7 @@ export default function ProviderDashboardPage() {
     document.getElementById('req-filter-when')?.addEventListener('change', applyRequestFilters);
     document.getElementById('req-sort')?.addEventListener('change', applyRequestFilters);
     document.getElementById('req-filter-reset')?.addEventListener('click', () => {
-      reqSeg = 'all'; reqSelected.clear();
+      reqSeg = 'all'; reqSegTouched = true; reqSelected.clear();
       const k = document.getElementById('req-filter-kw'); if (k) k.value = '';
       const u = document.getElementById('req-filter-unread'); if (u) u.checked = false;
       const w = document.getElementById('req-filter-when'); if (w) w.value = '';
@@ -14981,6 +15058,15 @@ export default function ProviderDashboardPage() {
         });
       }
 
+      // 「＋ 予約を入れる」（2026-11-30）：選んでいる日の、今日なら今から30分刻みで次の時刻、ほかの日は受付の始まりの時刻で開く。日時は開いた画面で変えられる
+      document.getElementById('cal-add-btn')?.addEventListener('click', () => {
+        let min = RANGE_START_MIN;
+        if (selectedDate === todayStr) {
+          const jst = new Date(Date.now() + 9 * 3600000);
+          min = Math.ceil((jst.getUTCHours() * 60 + jst.getUTCMinutes()) / 30) * 30;
+        }
+        openManualCreate(selectedDate, min, null, null);
+      });
       document.getElementById('cal-manual-close')?.addEventListener('click', () => { if (manualModalEl) manualModalEl.style.display = 'none'; });
       manualModalEl?.addEventListener('click', (e) => { if (e.target === manualModalEl) manualModalEl.style.display = 'none'; });
 
@@ -17952,7 +18038,9 @@ export default function ProviderDashboardPage() {
                 <h2 style={{ margin: '0 0 4px', fontSize: '16px' }}>予約カレンダー</h2>
                 <p className="muted" style={{ fontSize: '12px', margin: 0 }} id="cal-week-label">読み込み中…</p>
               </div>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                {/* 予約を入れる入口（2026-11-30 初回利用評価：空きマスを押す方式が画面のどこにも書かれておらず見つけられなかった） */}
+                <button type="button" className="btn" id="cal-add-btn" style={{ fontSize: '13px', padding: '7px 14px', fontWeight: 800 }}>＋ 予約を入れる</button>
                 <button type="button" className="btn btn-ghost" id="cal-prev-btn" style={{ fontSize: '12px', padding: '6px 12px' }}>← 前週</button>
                 <button type="button" className="btn btn-ghost" id="cal-today-btn" style={{ fontSize: '12px', padding: '6px 12px' }}>今日に戻る</button>
                 <button type="button" className="btn btn-ghost" id="cal-next-btn" style={{ fontSize: '12px', padding: '6px 12px' }}>次週 →</button>
@@ -17983,6 +18071,7 @@ export default function ProviderDashboardPage() {
             {/* 予約の受付設定（でお要望 2026-10-21：空き枠タブを無くし、予約カレンダーから設定する。受けられる時間はその場で計算）。
                 「予約の受付設定」ボタンは data-tab="slots" を持ち、旧空き枠タブの中身の読み込みをそのまま動かす（タブは切り替えない） */}
             <div className="cal-bs-bar">
+              <p className="muted" id="cal-add-hint" style={{ fontSize: '12px', margin: 0, flex: 1, minWidth: '200px' }}>空いているマスをクリックしても、その日時で予約を追加できます。</p>
               <button type="button" className="btn btn-ghost" id="cal-booking-settings-btn" data-tab="slots">予約の受付設定</button>
             </div>
 
@@ -18307,9 +18396,14 @@ export default function ProviderDashboardPage() {
               <small className="muted" style={{ display: 'block', marginBottom: '14px', fontSize: '12px', lineHeight: '1.6' }}>
                 入力した住所は公開ページの「基本情報」タブに表示され、地図リンクも自動生成されます。AIマッチングの距離計算にも使われるため、番地まで入力するほど精度が上がります。
               </small>
+              {/* 固定の住所がないお店（2026-11-30 初回利用評価）：チェックすると住所・都道府県は必須ではなくなり、初期設定の「住所」も完了になる */}
+              <label htmlFor="profile-no-fixed-address" style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '13px', margin: '0 0 12px', cursor: 'pointer', lineHeight: 1.6 }}>
+                <input type="checkbox" name="no_fixed_address" id="profile-no-fixed-address" style={{ marginTop: '4px' }} />
+                <span><b>固定の住所がない</b>（レンタルルーム・出張・オンラインのみのお店）<br /><span className="muted" style={{ fontSize: '12px' }}>チェックすると住所の入力は任意になります。活動する地域があれば、都道府県と市区町村だけ選んでおくと、近くのお客様へのおすすめに使われます。</span></span>
+              </label>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div className="form-field">
-                  <label>都道府県 <span style={{color:'#dc2626',fontSize:'12px'}}>*</span></label>
+                  <label>都道府県 <span id="profile-pref-required" style={{color:'#dc2626',fontSize:'12px'}}>*</span></label>
                   <select name="prefecture">
                     <option value="">選択してください</option>
                     {PREFECTURES.map(p => (
@@ -18894,7 +18988,7 @@ export default function ProviderDashboardPage() {
               <span className="muted" style={{ fontSize: '11.5px' }}>既定は1件（来店するまで次の予約は取れません）</span>
             </div>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-              <button type="button" className="btn btn-ghost" id="booking-limit-save-btn" style={{ fontSize: '12px', padding: '6px 14px' }}>保存する</button>
+              <button type="button" className="btn btn-ghost" id="booking-limit-save-btn" style={{ fontSize: '12px', padding: '6px 14px' }}>予約数の上限を保存</button>
               <span id="booking-limit-msg" className="muted" style={{ fontSize: '12px' }}></span>
             </div>
 
@@ -18919,7 +19013,7 @@ export default function ProviderDashboardPage() {
               <span className="muted" style={{ fontSize: '11.5px' }}>例：21:00にすると、予約日の前日21時で受付終了（予約時間帯に関わらず一律）</span>
             </div>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '8px' }}>
-              <button type="button" className="btn btn-ghost" id="booking-cutoff-save-btn" style={{ fontSize: '12px', padding: '6px 14px' }}>保存する</button>
+              <button type="button" className="btn btn-ghost" id="booking-cutoff-save-btn" style={{ fontSize: '12px', padding: '6px 14px' }}>締切を保存</button>
               <span id="booking-cutoff-msg" className="muted" style={{ fontSize: '12px' }}></span>
             </div>
 
@@ -18930,7 +19024,7 @@ export default function ProviderDashboardPage() {
               <span className="muted" style={{ fontSize: '11.5px' }}>例：30にすると、お客様は30日先までの日時しか選べません（予約リクエストの希望日も同じ）。既定は60日。</span>
             </div>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '8px' }}>
-              <button type="button" className="btn btn-ghost" id="booking-horizon-save-btn" style={{ fontSize: '12px', padding: '6px 14px' }}>保存する</button>
+              <button type="button" className="btn btn-ghost" id="booking-horizon-save-btn" style={{ fontSize: '12px', padding: '6px 14px' }}>受付期間を保存</button>
               <span id="booking-horizon-msg" className="muted" style={{ fontSize: '12px' }}></span>
             </div>
 
@@ -18944,7 +19038,7 @@ export default function ProviderDashboardPage() {
               <span className="muted" style={{ fontSize: '11.5px', lineHeight: 1.6 }}>確定した予約のまま来店確認されていないものを、自動で来店済みにします（New Me Logの来店日やチケットも、来店確認を押した時と同じように反映されます）。お客様へのお礼の連絡は送りません。来ていなかった予約は、あとから予約を開いて「無断キャンセル」に直せます。既定は24時間後。</span>
             </div>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '8px' }}>
-              <button type="button" className="btn btn-ghost" id="auto-visit-save-btn" style={{ fontSize: '12px', padding: '6px 14px' }}>保存する</button>
+              <button type="button" className="btn btn-ghost" id="auto-visit-save-btn" style={{ fontSize: '12px', padding: '6px 14px' }}>自動の来店済みを保存</button>
               <span id="auto-visit-msg" className="muted" style={{ fontSize: '12px' }}></span>
             </div>
 
@@ -18995,7 +19089,7 @@ export default function ProviderDashboardPage() {
             </div>
             <p id="bu-note" className="bu-note"></p>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-              <button type="button" className="btn" id="bu-save">保存する</button>
+              <button type="button" className="btn" id="bu-save">予約の受け方を保存</button>
               <span id="bu-msg" style={{ fontSize: '12.5px', fontWeight: 700, color: '#1a1410' }}></span>
             </div>
           </div>

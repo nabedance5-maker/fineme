@@ -14,6 +14,8 @@ const ALLOWED_FIELDS = [
   'published',
   // 比較・信頼シグナルフィールド
   'nearest_station', 'online_available', 'payment_methods',
+  // 固定の住所がない（レンタルルーム・出張・オンライン。2026-11-30）
+  'no_fixed_address',
   'cancellation_policy', 'first_session_desc',
   'experience_years', 'credentials',
   'response_hours', 'trial_available', 'trial_desc',
@@ -29,7 +31,7 @@ const ALLOWED_FIELDS = [
   // 公開ページに何を出すか（でお要望 2026-10-22）
   'page_visibility',
 ];
-const BOOLEAN_FIELDS  = new Set(['online_available', 'trial_available', 'published']);
+const BOOLEAN_FIELDS  = new Set(['online_available', 'trial_available', 'published', 'no_fixed_address']);
 const NUMBER_FIELDS   = new Set(['price_from', 'experience_years', 'response_hours']);
 const ARRAY_FIELDS    = new Set(['suitable_triggers', 'handles_failure_patterns', 'payment_methods', 'facility_photos']);
 
