@@ -8,6 +8,7 @@
 // 次の手順は window.__finemeSetup に置き、右下のAIコンサルの吹き出しが「次はここをやりましょう」と案内に使う。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { goToTab } from './consultant-api';
+import { OPEN_WIZARD_EVENT } from './SetupWizard';
 
 export const SETUP_STATE_EVENT = 'pd-setup-state';
 const REFRESH_EVENT = 'pd-setup-refresh';
@@ -136,7 +137,8 @@ export default function SetupGuide({ mode = 'bar' }) {
     window.dispatchEvent(new Event(REFRESH_EVENT));
   }
   function setOpenPersist(v) { setOpen(v); writeOpen(v); }
-  function go(step) { setMsg(''); goToTab(step.tab); if (mode === 'bar') setOpenPersist(false); }
+  // 順番に進めるウィザードを開く（2026-11-30）。key を渡すとその手順から、渡さなければ前回の続きから
+  function wizard(key) { setMsg(''); if (mode === 'bar') setOpenPersist(false); window.dispatchEvent(new CustomEvent(OPEN_WIZARD_EVENT, { detail: key ? { key } : {} })); }
   async function check(step) {
     setChecking(true); setMsg('');
     const d = await load();
@@ -170,7 +172,7 @@ export default function SetupGuide({ mode = 'bar' }) {
             <span>{s.status === 'done' ? '終わっています' : s.status === 'skipped' ? 'あとでやる、にしています' : `${s.why}（約${s.minutes}分）`}</span>
           </div>
           <div className="sg-item-acts">
-            {s.status !== 'done' && <button type="button" className={next && s.key === next.key ? 'sg-btn' : 'sg-ghost'} onClick={() => go(s)}>開く</button>}
+            {s.status !== 'done' && <button type="button" className={next && s.key === next.key ? 'sg-btn' : 'sg-ghost'} onClick={() => wizard(s.key)}>進める</button>}
             {s.status === 'todo' && <button type="button" className="sg-x" onClick={() => act({ action: 'skip', key: s.key })}>あとで</button>}
             {s.status === 'skipped' && <button type="button" className="sg-x" onClick={() => act({ action: 'unskip', key: s.key })}>やることに戻す</button>}
             {s.status === 'done' && <span className="sg-tag">済</span>}
@@ -190,7 +192,8 @@ export default function SetupGuide({ mode = 'bar' }) {
           <span className="sg-label">{data.done} / {data.total} 完了</span>
         </div>
         <div className="sg-meter" style={{ width: '100%' }}><span style={{ width: `${pct}%` }} /></div>
-        <p className="sg-note">上から順に進めると、その日から予約・顧客管理を使い始められます。保存すると自動で「済」になります。やらない手順は「あとで」で飛ばせます。</p>
+        <p className="sg-note">上から順に進めると、その日から予約・顧客管理を使い始められます。保存すると自動で「済」になります。やらない手順は「あとで」で飛ばせます。前半は公開までに必要なもの、後半（{steps.filter(s => s.phase === 'later').length}つ）は公開後でよいものです。</p>
+        {!allDone && <div><button type="button" className="sg-btn" onClick={() => wizard()}>{data.wizard?.started ? '初期設定を続きから進める' : '初期設定を順番に進める'}</button></div>}
         {list}
         {data.hidden && !allDone && (
           <div><button type="button" className="sg-ghost" onClick={() => act({ action: 'show' })}>画面の上にガイドをもう一度出す</button></div>
@@ -235,7 +238,7 @@ export default function SetupGuide({ mode = 'bar' }) {
             {next ? <>次は<b>「{next.title}」</b><small>約{next.minutes}分</small></> : <>残りは「あとで」にした手順だけです</>}
           </div>
           <div className="sg-acts">
-            {next && <button type="button" className="sg-btn" onClick={() => go(next)}>開く</button>}
+            {next && <button type="button" className="sg-btn" onClick={() => wizard()}>{data.wizard?.started ? '続きから進める' : '順番に進める'}</button>}
             <button type="button" className="sg-ghost" aria-expanded={open} onClick={() => setOpenPersist(!open)}>{open ? '一覧を閉じる' : 'すべての手順'}</button>
             <button type="button" className="sg-x" onClick={() => act({ action: 'hide' })} title="使い方タブからいつでも戻せます">ガイドを閉じる</button>
           </div>

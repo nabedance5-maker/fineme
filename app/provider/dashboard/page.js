@@ -19,6 +19,11 @@ import PageDesignSettings from './PageDesignSettings';
 import Onboarding from './Onboarding';
 import ContractGate from './ContractGate';
 import DataImport from './DataImport';
+import SetupWizard from './SetupWizard';
+import LineSetupSteps from './LineSetupSteps';
+import CoachMarks, { PLAY_TOUR_EVENT } from './CoachMarks';
+import StoreSuggestion from './StoreSuggestion';
+import { COACH_TOURS, COACH_TOUR_MENU } from '@/lib/coach-tours';
 import SetupGuide from './SetupGuide';
 import HelpFinder from './HelpFinder';
 import ConsultantWidget from './ConsultantWidget';
@@ -270,6 +275,9 @@ const DASHBOARD_CSS = `
       @media (max-width: 1024px) and (min-width: 769px) { .pd-main { padding: 20px 18px; } }
       /* 予約の受付設定はメニューの「店舗設定」と予約カレンダーの上のボタンから開く（同じ画面の入口が「予約」にも重なっていたので1つにした。2026-11-30） */
       .pd-rail-panel .tab-btn[data-tab="slots"] { display: none !important; }
+      .pd-help-link { display: block; width: 100%; margin: 10px 0 0; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(201,168,76,0.4); background: rgba(201,168,76,0.08); color: #e8cf7e; font-size: 12px; font-weight: 700; text-align: left; cursor: pointer; }
+      .pd-help-link:hover { background: rgba(201,168,76,0.16); }
+      .pd-topbar-help { flex-shrink: 0; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(201,168,76,0.55); background: transparent; color: #e8cf7e; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; }
       .pd-panel-sub { margin: 10px 4px 2px; padding: 0 8px; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; color: rgba(255,255,255,0.42); }
       .pd-panel-sub:first-child { margin-top: 2px; }
       @media (max-width: 768px) {
@@ -8492,7 +8500,7 @@ export default function ProviderDashboardPage() {
           if (typeof c.storeOverdueDays === 'number' && c.storeOverdueDays < 0) counts['store-overdue']++;
           if (c.status === 'dormant' || c.status === 'churned') counts.dormant++;
         });
-        const labels = { all: 'すべて', 'user-overdue': 'ユーザー想定超過のみ', 'store-overdue': '店舗推奨超過のみ', dormant: '休眠のみ' };
+        const labels = { all: 'すべて', 'user-overdue': 'お客様が決めた次回の目安を過ぎた方', 'store-overdue': 'お店のおすすめの間隔を過ぎた方', dormant: 'しばらく来ていない方（休眠）' };
         Array.from(filterSel.options).forEach(opt => { opt.textContent = `${labels[opt.value]}（${counts[opt.value] ?? 0}）`; });
       }
 
@@ -8809,7 +8817,7 @@ export default function ProviderDashboardPage() {
         const name = isManual ? c.display_name : c.customer_name;
         const ds = isManual ? null : daysSince(c.last_visit);
         const sub = (isManual
-          ? ['非会員（Fineme未登録）']
+          ? ['Fineme（お客様用アプリ）未登録']
           : [ds != null ? `最終来店 ${ds}日前` : '来店記録なし', c.next_visit ? `次回目安 ${fmtDate(c.next_visit)}` : '']).concat(c.phone ? [c.phone] : []).filter(Boolean).join('・');
         return `
           <div class="fx-cust-row" data-cust-open="${isManual ? c.id : c.user_id}" data-cust-type="${isManual ? 'manual' : 'member'}">
@@ -8820,7 +8828,7 @@ export default function ProviderDashboardPage() {
               ${labelChipsHtml(c, isManual)}
             </span>
             <span class="fx-cust-right">
-              ${isManual ? '<span class="fx-chip fx-chip-quiet">非会員</span>' : custChipHtml(c)}
+              ${isManual ? '<span class="fx-chip fx-chip-quiet" title="Fineme（お客様用アプリ）に登録していないお客様です。カルテ・予約・回数券はそのまま使えます">Fineme未登録</span>' : custChipHtml(c)}
               ${isManual ? '' : `<button type="button" class="${needsNudge(c) ? 'fx-pill-gold' : 'fx-pill'}" data-cust-nudge="${c.user_id}">声かけ</button>`}
             </span>
           </div>`;
@@ -8978,11 +8986,27 @@ export default function ProviderDashboardPage() {
         const line = rows.filter(c => c.line_any).length;
         const ch = bcChannelSel?.value || 'line_then_email';
         const note = ch === 'email' ? 'メールアドレスが無い方には届きません' : ch === 'line' ? `LINEで届くのは約${line}名です（LINE未連携の方には届きません）` : `うちLINE連携中 ${line}名にはLINE、それ以外の方にはメールで届きます`;
-        bcCountEl.textContent = `送る相手：${rows.length}名（${note}）`;
+        // 顧客の人数と送る相手の人数が違う理由を画面に出す（2026-11-30 初回利用評価：顧客5名→送る相手3名の理由が分からなかった）
+        const gap = bcGapReasons(rows);
+        bcCountEl.style.whiteSpace = 'pre-line';
+        bcCountEl.textContent = `送る相手：${rows.length}名（${note}）${gap.length ? `\n${gap.map(g => `・${g}`).join('\n')}` : ''}`;
         const subjWrap = document.getElementById('bc-subject-wrap');
         if (subjWrap) subjWrap.style.display = ch === 'line' ? 'none' : '';
         if (bcAtInput) bcAtInput.style.display = bcWhenSel?.value === 'at' ? '' : 'none';
-        if (bcSendBtn) bcSendBtn.textContent = bcWhenSel?.value === 'at' ? 'この内容で配信を予約する' : 'この内容で今すぐ配信する';
+        // ボタンを押しても、すぐには送らない。確認の画面で宛先・本文を確かめてから送る（2026-11-30）
+        if (bcSendBtn) bcSendBtn.textContent = '送る前の確認へ';
+      }
+      // 顧客の人数（Fineme未登録のお客様を含む）と、送る相手の人数の差の理由
+      function bcGapReasons(rows) {
+        const out = [];
+        let manualN = 0;
+        try { manualN = manualItems.filter(m => !m.linked_user_id).length; } catch {} // 読み込み前は0
+        const memberN = allItems.length;
+        if (manualN > 0) out.push(`顧客${memberN + manualN}名のうち、Fineme（お客様用アプリ）未登録の${manualN}名は、LINE・メールの宛先が無いため送れません`);
+        const preset = bcFilterSel?.value || 'all';
+        const kw = (bcSearchInput?.value || '').trim();
+        if ((preset !== 'all' || kw) && rows.length < memberN) out.push(`「送る相手」${kw ? 'と名前・電話番号' : ''}の絞り込みで、Fineme登録のお客様${memberN}名から${rows.length}名に絞っています`);
+        return out;
       }
       [bcFilterSel, bcChannelSel, bcWhenSel].forEach(el => el?.addEventListener('change', updateBroadcastCount));
       bcSearchInput?.addEventListener('input', updateBroadcastCount);
@@ -8997,7 +9021,25 @@ export default function ProviderDashboardPage() {
         if (!userIds.length) { showToast('送る相手がいません'); return; }
         if (bcWhenSel?.value === 'at' && !at) { showToast('配信する日時を選んでください'); return; }
         const whenText = at ? `${at.replace('T', ' ').replace(/-/g, '/')}に` : '今すぐ';
-        if (!confirm(`${userIds.length}名に${whenText}配信します。よろしいですか？${at ? '' : '（取り消せません）'}`)) return;
+        // 送る前の確認画面（2026-11-30 初回利用評価：大きな「今すぐ配信する」だけで誤送信が怖かった）
+        const BC_CH_LABEL = { line: 'LINEだけ', email: 'メールだけ', line_then_email: 'LINE優先（LINEが無い方にはメール）' };
+        const filterLabel = [BC_FILTER_LABEL[bcFilterSel?.value || 'all'] || bcFilterSel?.selectedOptions?.[0]?.textContent, (bcSearchInput?.value || '').trim() && `「${bcSearchInput.value.trim()}」で検索`].filter(Boolean).join('・');
+        const gap = bcGapReasons(bcRows());
+        const ok = await window.pdConfirm({
+          title: at ? 'この内容で配信を予約しますか？' : 'この内容で今すぐ配信しますか？',
+          lines: [
+            ['送る相手', `${userIds.length}名`],
+            ['絞り込み', filterLabel || 'すべてのお客様'],
+            ['送り方', BC_CH_LABEL[channel] || channel],
+            ['いつ', at ? whenText.replace(/に$/, '') : '今すぐ（送ったあとは取り消せません）'],
+            ...(channel !== 'line' ? [['件名', subject]] : []),
+            ['本文', body_text.length > 300 ? `${body_text.slice(0, 300)}…` : body_text],
+            ...gap,
+          ],
+          okLabel: at ? '配信を予約する' : '配信する',
+          cancelLabel: '戻って直す',
+        });
+        if (!ok) return;
         bcSendBtn.disabled = true;
         if (bcMsgEl) bcMsgEl.textContent = at ? '予約しています…' : '配信しています…（人数が多いと1分ほどかかります）';
         const label = [BC_FILTER_LABEL[bcFilterSel?.value || 'all'] || bcFilterSel?.selectedOptions?.[0]?.textContent, (bcSearchInput?.value || '').trim() && `「${bcSearchInput.value.trim()}」で検索`].filter(Boolean).join('・');
@@ -10703,7 +10745,13 @@ export default function ProviderDashboardPage() {
 
       // 一斉メール配信タブ（でお要望2026-09-16：顧客管理から独立させた）を直接開いた
       // 場合でも、送信対象を計算できるよう顧客データを読み込んでおく。
-      async function loadForBroadcastTab() { loadBroadcastHistory(); if (!allItems.length) await loadAll(); else await loadLabels(); updateBroadcastCount(); }
+      async function loadForBroadcastTab() {
+        loadBroadcastHistory();
+        if (!allItems.length) await loadAll(); else await loadLabels();
+        // Fineme未登録のお客様の人数も読む（送る相手が顧客の人数より少ない理由を出すため。2026-11-30）
+        if (!manualItems.length) await loadManualCustomers();
+        updateBroadcastCount();
+      }
       document.querySelectorAll('[data-tab="broadcast-email"]').forEach(btn => btn.addEventListener('click', loadForBroadcastTab, { once: false }));
       if (new URLSearchParams(location.search).get('tab') === 'broadcast-email') loadForBroadcastTab();
 
@@ -14921,7 +14969,8 @@ export default function ProviderDashboardPage() {
         if (manualServices) return manualServices;
         const r = await fetch('/api/provider/services', { headers: authHeadersCal() }).catch(() => null);
         manualServices = r?.ok ? await r.json() : [];
-        if (manualServiceEl) manualServiceEl.innerHTML = '<option value="">選ばない</option>' + manualServices.map(x => `<option value="${x.id}">${esc(x.name)}${(x.ticket_ids || []).length ? (x.ticket_only ? `（チケット専用・${x.ticket_cost || 1}枚）` : '（チケットも使える）') : ''}</option>`).join('');
+        if (manualServiceEl) manualServiceEl.innerHTML = '<option value="">選ばない</option>' + manualServices.map(x => `<option value="${x.id}">${esc(x.name)}${x.is_trial ? '［体験］' : ''}${(x.ticket_ids || []).length ? (x.ticket_only ? `（チケット専用・${x.ticket_cost || 1}枚）` : '（チケットも使える）') : ''}</option>`).join('');
+        // 名前が近いメニューが並んだ時に見分けられるよう、体験メニューには［体験］を付ける（2026-11-30 初回利用評価：重複に見えた2つは、通常と体験の別メニューだった）
         return manualServices;
       }
       let manualTicketSeq = 0;
@@ -17679,6 +17728,8 @@ export default function ProviderDashboardPage() {
       <style>{DASHBOARD_CSS}</style>
       <Onboarding />
       <ContractGate />
+      {/* 画面の案内（コーチマーク・2026-11-30）：主要画面を初めて開いた時に、ボタンの場所を光らせて順に案内する */}
+      <CoachMarks />
 
       {/* 初回読み込み中は画面が何も無いページのように見えるというでお報告（2026-09-28）
           への対応。データ取得が終わり次第（またはタイムアウト時）JSでdisplay:noneにする。 */}
@@ -17695,6 +17746,7 @@ export default function ProviderDashboardPage() {
           <button type="button" id="pd-menu-btn" aria-label="メニューを開く" style={{ width: 34, height: 34, borderRadius: 8, border: '1px solid rgba(201,168,76,0.3)', background: 'transparent', color: '#c9a84c', fontSize: 16, cursor: 'pointer', flexShrink: 0 }}>☰</button>
           <p style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: 17, fontWeight: 700, color: '#c9a84c', flexShrink: 0 }}>Fineme</p>
           <div id="pd-topbar-shortcuts" style={{ display: 'flex', gap: 6, marginLeft: 'auto', overflowX: 'auto' }}></div>
+          <button type="button" data-goto-tab="tutorial" className="pd-topbar-help" aria-label="使い方・初期設定">使い方</button>
         </div>
         <div id="pd-backdrop" className="pd-backdrop" />
 
@@ -17704,6 +17756,8 @@ export default function ProviderDashboardPage() {
             <div style={{ padding: '0 12px', marginBottom: 14 }}>
               <p style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: 20, fontWeight: 700, color: '#c9a84c', letterSpacing: 1 }}>Fineme</p>
               <p style={{ margin: '2px 0 0', fontSize: 10, color: 'rgba(255,255,255,0.55)', letterSpacing: 1 }}>顧客管理システム</p>
+              {/* 使い方への入口（2026-11-30 初回利用評価：使い方タブが見つけにくかった）。いつも見える場所に置く */}
+              <button type="button" data-goto-tab="tutorial" className="pd-help-link">使い方・初期設定</button>
               {/* スタッフ個別ログインの時：ログイン中の人と役割（でお要望 2026-10-19） */}
               <div id="pd-member-badge"></div>
             </div>
@@ -17819,6 +17873,8 @@ export default function ProviderDashboardPage() {
                 「公開ページを確認」から辿れる）。 */}
 
             {/* 初期設定ガイド（2026-11-26）：上に細い帯で「次はここ」。いつでも閉じられる。手順の画面では「この画面でやること」 */}
+            {/* 初期設定ウィザード（2026-11-30）：本物の設定画面を下に出し、上の帯で順に進める。開いている間は上の帯（SetupGuide）は隠れる */}
+            <SetupWizard />
             <SetupGuide />
             {/* 初回チュートリアル（タブごとに初回のみ表示） */}
             <div id="tab-tutorial-banner" />
@@ -17835,6 +17891,8 @@ export default function ProviderDashboardPage() {
                 provider_today_blocksで管理）。日常使いの邪魔にならないよう、並び替え等の
                 操作UIは「⚙ このページをカスタマイズ」を押した時だけ表示する。 */}
             {/* パートナー制度の小さな案内（2026-11-19）：押すと「紹介報酬」タブへ。紹介報酬タブを使えないスタッフには出さない（applyMemberPerms） */}
+            {/* あなたのお店への提案（2026-11-30）：お店の状態に合った次の一手を1件だけ。押すとその設定へ。設定は勝手に変えない */}
+            <StoreSuggestion />
             <button type="button" id="today-partner-banner" className="partner-invite-card partner-invite-banner" data-goto-tab="referral">
               <span className="partner-invite-banner-text"><b>お知り合いのお店に、紹介するだけ。</b>契約されると初月最大9,000円、その後も月500円ずつ。</span>
               <span className="partner-invite-banner-link">紹介のしかたを見る</span>
@@ -17853,6 +17911,17 @@ export default function ProviderDashboardPage() {
         <div className="tab-pane" id="tab-tutorial">
           {/* 初期設定の進み具合（2026-11-26）：ガイドを閉じていても、ここからはいつでも見られる */}
           <SetupGuide mode="card" />
+          {/* 画面の案内をもう一度見る（2026-11-30）：初めて開いた時に出る案内（コーチマーク）を、いつでも見直せる */}
+          <div className="card" id="tour-replay" style={{ padding: '20px 24px', marginBottom: '16px' }}>
+            <h2 style={{ margin: '0 0 6px', fontSize: '16px' }}>画面の案内をもう一度見る</h2>
+            <p className="muted" style={{ fontSize: '13px', margin: '0 0 12px', lineHeight: '1.6' }}>押すとその画面を開いて、ボタンの場所と使い方を順番に案内します。</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+              {COACH_TOUR_MENU.map(k => (
+                <button key={k} type="button" className="btn btn-ghost" style={{ fontSize: '13px', padding: '8px 14px' }}
+                  onClick={() => window.dispatchEvent(new CustomEvent(PLAY_TOUR_EVENT, { detail: { key: k } }))}>{COACH_TOURS[k].label}</button>
+              ))}
+            </div>
+          </div>
           {/* やりたいことから探す（2026-11-26）：目的のボタンか言葉で、合う画面だけを使い方つきで出してそのまま開く */}
           <div className="card" style={{ padding: '24px', marginBottom: '16px' }}>
             <h2 style={{ margin: '0 0 6px', fontSize: '16px' }}>やりたいことから探す</h2>
@@ -17996,10 +18065,21 @@ export default function ProviderDashboardPage() {
             <div className="stat-card"><div className="stat-value" id="stat-inquiries">—</div><div className="stat-label">今月の問い合わせ数</div></div>
             <div className="stat-card"><div className="stat-value" id="stat-referrals">—</div><div className="stat-label">紹介報酬（今月）</div></div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '12px', marginBottom: '20px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '12px', marginBottom: '12px' }}>
             <div className="stat-card"><div className="stat-value" id="stat-approved">—</div><div className="stat-label">予約確定数（今月）</div></div>
             <div className="stat-card"><div className="stat-value" id="stat-cvr">—</div><div className="stat-label">予約転換率</div><div style={{fontSize:'11px',color:'rgba(26,20,16,0.4)',marginTop:'2px'}}>確定÷問い合わせ</div></div>
             <div className="stat-card"><div className="stat-value" id="stat-visited">—</div><div className="stat-label">来店完了数（今月）</div></div>
+          </div>
+          {/* 数字の期間と定義（2026-11-30 初回利用評価：来店完了が予約確定を上回るなど、数字だけでは正しいか判断できなかった） */}
+          <div className="card" style={{ padding: '14px 18px', marginBottom: '20px' }}>
+            <p style={{ margin: '0 0 6px', fontSize: '12.5px', fontWeight: 700 }}>数字の見方（期間はすべて今月の1日〜今日・日本時間）</p>
+            <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '12px', lineHeight: 1.8, color: 'rgba(26,20,16,0.75)' }}>
+              <li><b>ページ閲覧数</b>：お店の公開ページが開かれた回数</li>
+              <li><b>問い合わせ数</b>：今月に届いた予約・予約リクエストの件数（届いた日で数えます。管理画面から入れた予約も含みます）</li>
+              <li><b>予約確定数</b>：問い合わせ数のうち、確定した件数（その後に来店済み・無断キャンセルになったものも含みます）</li>
+              <li><b>予約転換率</b>：予約確定数 ÷ 問い合わせ数</li>
+              <li><b>来店完了数</b>：今月に来店した件数（来店した日で数えます）。先月に届いた予約の来店も入るため、予約確定数より多くなることがあります</li>
+            </ul>
           </div>
           <div className="card" style={{ padding: '20px' }}>
             <h3 style={{ margin: '0 0 10px', fontSize: '15px' }}>Finemeからのメッセージ</h3>
@@ -19699,9 +19779,10 @@ export default function ProviderDashboardPage() {
               <label className="muted" style={{ fontSize: '13px' }}>状態：</label>
               <select id="customers-filter">
                 <option value="all">すべて</option>
-                <option value="user-overdue">ユーザー想定超過のみ</option>
-                <option value="store-overdue">店舗推奨超過のみ</option>
-                <option value="dormant">休眠のみ</option>
+                {/* 言い方（2026-11-30 初回利用評価：「ユーザー想定超過」などが店舗スタッフに伝わらなかった） */}
+                <option value="user-overdue">お客様が決めた次回の目安を過ぎた方</option>
+                <option value="store-overdue">お店のおすすめの間隔を過ぎた方</option>
+                <option value="dormant">しばらく来ていない方（休眠）</option>
               </select>
               <label className="muted" style={{ fontSize: '13px', marginLeft: '4px' }}>並び替え：</label>
               <select id="customers-sort" defaultValue="registered">
@@ -19721,7 +19802,7 @@ export default function ProviderDashboardPage() {
             </div>
             {/* 顧客一覧の絞り込み（でお要望 2026-10-17：LINE連携中のお客様など、もっと色々な条件で） */}
             <div id="cf-panel" className="cf-panel" hidden>
-              <label>種別<select id="cf-kind"><option value="">すべて</option><option value="member">会員</option><option value="manual">非会員</option></select></label>
+              <label>種別<select id="cf-kind"><option value="">すべて</option><option value="member">Fineme登録あり</option><option value="manual">Fineme未登録</option></select></label>
               <label>メンバータイプ<select id="cf-type"><option value="">すべて</option></select></label>
               <label>タグ<select id="cf-tag"><option value="">すべて</option></select></label>
               <label>LINE<select id="cf-line"><option value="">すべて</option><option value="store">お店のLINEと連携中</option><option value="any">LINEで連絡できる</option><option value="none">LINEで連絡できない</option></select></label>
@@ -19796,7 +19877,7 @@ export default function ProviderDashboardPage() {
                 <button type="button" className="fx-pill-gold" id="cust-modal-nudge-btn">声かけメッセージを送る</button>
                 <select id="cust-modal-assign-select" style={{ fontSize: '12px', padding: '5px 8px', border: '1px solid #e5e7eb', borderRadius: '8px' }}></select>
               </div>
-              <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#6b7280', marginBottom: '4px' }}>固定メモ</label>
+              <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#6b7280', marginBottom: '4px' }}>お客様についてのメモ（好み・気をつけること。来店ごとの記録は下の「カルテを書く」へ）</label>
               <textarea id="cust-modal-note-textarea" style={{ width: '100%', minHeight: '60px', fontSize: '13px', padding: '8px', border: '1px solid #e5e7eb', borderRadius: '8px', boxSizing: 'border-box' }} placeholder="読み込み中…" disabled></textarea>
               <button type="button" className="btn" id="cust-modal-note-save-btn" style={{ fontSize: '12px', padding: '5px 10px', marginTop: '6px' }} disabled>保存する</button>
               <div id="cust-modal-latest" className="fx-latest"></div>
@@ -19847,14 +19928,12 @@ export default function ProviderDashboardPage() {
                 ポップアップ側でも同じ場所から操作できるようにする） */}
             <div id="cust-modal-manual-section" style={{ display: 'none' }}>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '12px' }}>
-                <label className="muted" style={{ fontSize: '12px' }}>会員と紐付ける：</label>
+                {/* 削除・非表示は下の端へ離した（2026-11-30 初回利用評価：「会員と紐付ける」のすぐ隣にあって押し間違えそうだった） */}
+                <label className="muted" style={{ fontSize: '12px' }} htmlFor="cust-modal-link-search">Fineme会員と紐付ける：</label>
                 <input id="cust-modal-link-search" type="text" placeholder="会員の名前・会員番号で検索" autoComplete="off" style={{ flex: '1 1 160px', fontSize: '13px', padding: '6px 10px', border: '1px solid #e5e7eb', borderRadius: '8px' }} />
-                <button type="button" className="btn btn-ghost" id="cust-modal-manual-card-link-btn" style={{ fontSize: '12px', padding: '5px 10px', marginLeft: 'auto' }}>カード登録のURLを送る</button>
-                <button type="button" className="btn btn-ghost" id="cust-modal-manual-hide-btn" style={{ fontSize: '12px', padding: '5px 10px' }}>非表示</button>
-                <button type="button" className="btn btn-ghost" id="cust-modal-manual-delete-btn" style={{ fontSize: '12px', padding: '5px 10px', color: '#ef4444' }}>削除</button>
               </div>
               <div id="cust-modal-link-results" style={{ marginBottom: '12px' }}></div>
-              <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#6b7280', marginBottom: '4px' }}>メモ</label>
+              <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#6b7280', marginBottom: '4px' }}>お客様についてのメモ（好み・気をつけること。来店ごとの記録は下の「カルテを書く」へ）</label>
               <textarea id="cust-modal-manual-memo-textarea" style={{ width: '100%', minHeight: '60px', fontSize: '13px', padding: '8px', border: '1px solid #e5e7eb', borderRadius: '8px', boxSizing: 'border-box' }} placeholder="要望・使った薬剤・注意点など"></textarea>
               <button type="button" className="btn" id="cust-modal-manual-save-btn" style={{ fontSize: '12px', padding: '5px 10px', marginTop: '6px' }}>保存する</button>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #f3f4f6' }}>
@@ -19886,6 +19965,11 @@ export default function ProviderDashboardPage() {
                   <div id="cust-modal-manual-health-history" style={{ display: 'none', marginTop: '10px' }}></div>
                 </div>
                 <p id="cust-modal-manual-health-upsell" className="muted" style={{ display: 'none', fontSize: '12px', margin: '0' }}>AIカルテ（AI姿勢分析・AI健診アドバイス）はプレミアムプラン（¥10,000/月）限定です。AI健診アドバイスは、健診の結果写真から生活習慣のアドバイスを記録できます。<a href="/provider/billing" style={{ color: '#c9a84c', fontWeight: '700' }}>プランをアップグレード</a>すると使えるようになります。</p>
+              </div>
+              <div style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid #f3f4f6', display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '6px' }}>
+                <button type="button" className="btn btn-ghost" id="cust-modal-manual-card-link-btn" style={{ fontSize: '12px', padding: '5px 10px', marginRight: 'auto' }}>カード登録のURLを送る</button>
+                <button type="button" className="btn btn-ghost" id="cust-modal-manual-hide-btn" style={{ fontSize: '12px', padding: '5px 10px' }}>非表示</button>
+                <button type="button" className="btn btn-ghost" id="cust-modal-manual-delete-btn" style={{ fontSize: '12px', padding: '5px 10px', color: '#ef4444' }}>削除</button>
               </div>
             </div>
 
@@ -19956,7 +20040,7 @@ export default function ProviderDashboardPage() {
               </select>
               <input type="datetime-local" id="bc-at" style={{ display: 'none' }} />
             </div>
-            <button type="button" className="btn" id="bc-send-btn" style={{ width: 'fit-content' }}>この内容で今すぐ配信する</button>
+            <button type="button" className="btn" id="bc-send-btn" style={{ width: 'fit-content' }}>送る前の確認へ</button>
             <p id="bc-msg" style={{ fontSize: '13px', margin: 0, fontWeight: 700, color: '#1a1410' }}></p>
           </div>
           <div className="card stack" style={{ padding: '24px', gap: 12 }}>
@@ -20141,9 +20225,11 @@ export default function ProviderDashboardPage() {
                   marginTop: '12px',
                 }}
               >
-                連携のやり方を見る（設定ガイド） ↗
+                印刷できる設定ガイドを開く ↗
               </a>
             </div>
+            {/* 画面の中の手順（2026-11-30 初回利用評価）：番号付き・コピーする値と貼り付け先・用語の一言説明 */}
+            <LineSetupSteps />
             <div id="line-channel-status" className="muted" style={{ fontSize: '13px' }}>読み込み中…</div>
             <div id="lc-webhook-url-box" style={{ display: 'none', background: 'rgba(26,20,16,0.04)', border: '1px solid rgba(26,20,16,0.15)', borderRadius: '8px', padding: '12px' }}>
               <p className="muted" style={{ fontSize: '12px', margin: '0 0 4px' }}>予約前日リマインドの「行きます」ボタン等（ノーショー対策）を使う場合は、LINE Official Account Managerの「応答設定」→Webhookで以下のURLを設定してください（任意）：</p>

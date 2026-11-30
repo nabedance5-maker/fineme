@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { goToTab } from './consultant-api';
+import { openSuggestion } from './StoreSuggestion';
 import { OutreachCard, ProposalCard, SHARED_CSS, TaskList, useConsultant } from './ConsultantShared';
 
 // ── 閉じている時の吹き出し（でお要望 2026-10-21：「折りたたみが見つけづらい。今野くんは気づいていなかった。
@@ -88,6 +89,9 @@ export default function ConsultantWidget() {
     if (setup?.next && setup.next.tab !== tab) {
       return { text: `初期設定、次は「${cut(setup.next.title, 30)}」をやりましょう`, sub: `残り${setup.remaining}つ。押すとその画面を開きます`, tab: setup.next.tab };
     }
+    // あなたのお店への提案（2026-11-30）：今日の業務の一番上と同じ1件。お店の状態に合った次の一手
+    const sug = typeof window !== 'undefined' ? window.__finemeSuggest : null;
+    if (sug && sug.tab !== tab) return { text: cut(sug.text, 60), sub: `あなたのお店への提案。押すと「${sug.cta}」を開きます`, suggestion: sug };
     if (here) return { text: `この画面でできること：${cut(here.title)}`, sub: 'AIコンサルがお店のデータから選んだ、今日のおすすめです' };
     if (!everOpened()) return { text: 'AIコンサルです。お店のデータから「今日やること」を出しています', sub: urgentN ? `いま${urgentN}件あります。押すと開きます` : '押すと開きます' };
     if (d.needsGoal) return { text: 'お店がどうなりたいか教えてもらえれば、今日やることを考えます', sub: '押すと開きます' };
@@ -179,7 +183,7 @@ export default function ConsultantWidget() {
         </button>
         {bubble && (
           <div className="cw-bubble" role="status" onMouseEnter={() => clearTimeout(hideTimer.current)} onMouseLeave={() => { hideTimer.current = setTimeout(() => setBubble(null), 6000); }}>
-            <button type="button" className="cw-bubble-main" onClick={() => { if (bubble.tab) { setBubble(null); goToTab(bubble.tab); } else setCollapsedPersist(false); }}>
+            <button type="button" className="cw-bubble-main" onClick={() => { if (bubble.suggestion) { setBubble(null); openSuggestion(bubble.suggestion); } else if (bubble.tab) { setBubble(null); goToTab(bubble.tab); } else setCollapsedPersist(false); }}>
               <b>{bubble.text}</b>
               {bubble.sub && <span>{bubble.sub}</span>}
             </button>

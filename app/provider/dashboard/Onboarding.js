@@ -355,7 +355,7 @@ export default function Onboarding() {
           <>
             <div className="pob-body">
               <h2 id="pob-title">設定しました</h2>
-              <p className="pob-note">まずはこの順に進めると、すぐに使い始められます。管理画面の上に「初期設定ガイド」が出て、終わった手順は自動で「済」になります（ガイドはいつでも閉じられます）。</p>
+              <p className="pob-note">まずはこの順に進めると、すぐに使い始められます。「初期設定を順番に進める」を押すと、設定する画面を1つずつ開いてご案内します。終わった手順は自動で「済」になり、途中でやめても続きから再開できます。</p>
               <ol className="pob-steps">
                 {doneSteps.map(s => (
                   <li key={s.tab}>
@@ -366,8 +366,9 @@ export default function Onboarding() {
               </ol>
             </div>
             <div className="pob-foot">
-              <span />
-              <button type="button" className="pob-btn" onClick={() => { window.location.href = '/provider/dashboard'; }}>管理画面へ</button>
+              {/* 初期設定ウィザードへ（2026-11-30）：本物の設定画面を順に開いて、その場で入れていく */}
+              <button type="button" className="pob-ghost" onClick={() => { window.location.href = '/provider/dashboard'; }}>あとで（管理画面へ）</button>
+              <button type="button" className="pob-btn" onClick={() => { window.location.href = '/provider/dashboard?wizard=1'; }}>初期設定を順番に進める</button>
             </div>
           </>
         )}
