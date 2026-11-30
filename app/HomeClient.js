@@ -213,7 +213,10 @@ export default function HomePage() {
           height: auto;
           display: block;
           margin: 0 auto;
-          filter: drop-shadow(0 2px 24px rgba(200,164,90,0.45));
+          filter:
+            drop-shadow(0 1px 2px rgba(0,0,0,0.65))
+            drop-shadow(0 4px 18px rgba(0,0,0,0.55))
+            drop-shadow(0 2px 24px rgba(200,164,90,0.30));
         }
         .hero-nav-guide {
           font-family: 'Shippori Mincho', 'Noto Serif', Georgia, serif;
