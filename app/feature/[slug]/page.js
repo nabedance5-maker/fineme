@@ -4,6 +4,7 @@ import { ArticleBlocks } from '@/app/_components/ArticleBlocks';
 import { ParallaxImg } from '@/app/_components/ParallaxImg';
 import { PersonalizedServices } from '@/app/_components/PersonalizedServices';
 import { getSupabase } from '@/lib/supabase';
+import { publicProvider } from '@/lib/provider-public';
 import Link from 'next/link';
 
 // ビルド時に全記事を一斉に作ると本文と関連記事の問い合わせが千件単位でDBに集中し、
@@ -36,7 +37,8 @@ async function getRelatedProducts(category) {
   try {
     const { data } = await getSupabase()
       .from('affiliate_products')
-      .select('id, name, affiliate_url, description, axis, price_range')
+      // 商品のリンク列は url（affiliate_url という列は無く、毎回エラーで空になっていた。2026-12-01）
+      .select('id, name, affiliate_url:url, description, axis, price_range')
       .eq('is_active', true)
       .in('axis', axes)
       .limit(6);
@@ -50,12 +52,14 @@ async function getRelatedProviders(category) {
   try {
     const { data } = await getSupabase()
       .from('providers')
-      .select('id, slug, name, main_category, thumbnail, tagline, entity_type')
-      .eq('status', 'published')
+      // providers に thumbnail・tagline・status の列は無い（毎回エラーで空になっていた。2026-12-01）。
+      // 写真は photo_url、ひとことは catchphrase、公開は published。表示側の名前に合わせて別名で受け取る
+      .select('id, slug, name, main_category, thumbnail:photo_url, tagline:catchphrase, entity_type')
+      .eq('published', true)
       .or('admin_hidden.eq.false,admin_hidden.is.null')
       .in('main_category', cats)
       .limit(10);
-    return data || [];
+    return (data || []).map(publicProvider);
   } catch { return []; }
 }
 
@@ -97,7 +101,7 @@ function ArticleProductBlock({ products }) {
       borderRadius: '14px',
     }}>
       <p style={{ fontSize: '10px', fontWeight: 800, letterSpacing: '.14em', textTransform: 'uppercase', color: 'rgba(200,164,90,0.7)', margin: '0 0 6px' }}>
-        関連商品
+        関連商品（PR）
       </p>
       <p style={{ fontSize: '12px', color: 'rgba(232,228,220,0.45)', margin: '0 0 14px', lineHeight: 1.6 }}>
         変容の旅に役立つグッズ。気になるものを試してみてください。
@@ -108,7 +112,7 @@ function ArticleProductBlock({ products }) {
             key={prod.id}
             href={prod.affiliate_url}
             target="_blank"
-            rel="noopener noreferrer"
+            rel="sponsored noopener noreferrer"
             style={{
               display: 'inline-flex', alignItems: 'center', gap: '5px',
               fontSize: '12px', padding: '7px 14px',
