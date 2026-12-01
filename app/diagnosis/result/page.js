@@ -1283,7 +1283,7 @@ export default function DiagnosisResultPage() {
         <span style="font-size:26px;flex-shrink:0"></span>
         <div style="flex:1;min-width:0">
           <p style="font-size:13px;font-weight:700;color:rgba(232,228,220,0.9);margin:0 0 2px;line-height:1.55">地図では ${esc(compassFirstDef.label)} が最初の一手。<br>実際の現在地は、写真1枚で測れます。</p>
-          <p style="font-size:11px;color:rgba(232,228,220,0.4);margin:0">写真は保存しません</p>
+          <p style="font-size:11px;color:rgba(232,228,220,0.4);margin:0">無料プレビューの写真は7日を目安に自動削除</p>
         </div>
         <a href="/mirror" style="font-size:12px;font-weight:800;padding:10px 14px;background:rgba(200,164,90,0.1);border:1.5px solid rgba(236,232,223,0.3);color:#c8a45a;border-radius:8px;text-decoration:none;white-space:nowrap;flex-shrink:0;text-align:center;line-height:1.4">現在地を<br>測る</a>
       </div>` : ''}

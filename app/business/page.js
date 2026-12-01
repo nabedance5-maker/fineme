@@ -146,7 +146,7 @@ export default function BusinessPage() {
               <div className={styles.productCard}>
                 <span className={styles.pic}>🪞</span>
                 <h4>Mirror（深海を覗く）</h4>
-                <p>写真1枚をAIが分析（眉・肌・ヘア・表情・姿勢・体型・服装）。「変われる余白」を可視化し、今を責めず変化への距離を示す。写真は保存しない。</p>
+                <p>写真1枚をAIが分析（眉・肌・ヘア・表情・姿勢・体型・服装）。「変われる余白」を可視化し、今を責めず変化への距離を示す。無料プレビューの写真は7日を目安に自動削除し、AIの学習には使わない。</p>
                 <span className={styles.priceTag}>¥500単発／¥780月額</span>
               </div>
               <div className={styles.productCard}>
@@ -166,7 +166,7 @@ export default function BusinessPage() {
             <ul className={styles.bullets}>
               <li>診断起点のマッチング——単なる検索ではなく、何から始めるべきかの優先軸を提示する</li>
               <li>Mirror⇄Log⇄Map⇄Naviが軸IDで相互接続し、記録・診断・分析が一つの地図としてつながる</li>
-              <li>写真を保存しない設計など、心理的安全を前提にした体験づくり</li>
+              <li>無料プレビューの写真は自動削除し、AIの学習や第三者への提供に使わない設計など、心理的安全を前提にした体験づくり</li>
               <li>創業者・渡邉自身の体験（元・非モテ→現役モデル）を体現したブランドボイス</li>
             </ul>
 

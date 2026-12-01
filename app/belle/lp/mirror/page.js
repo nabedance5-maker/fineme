@@ -5,7 +5,7 @@ import PixelTrack from './_PixelTrack';
 export const metadata = {
   alternates: { canonical: 'https://www.fineme.me/belle/lp/mirror' },
   title: '写真1枚で「変われる余白」がわかる | Fineme Belle Mirror',
-  description: '写真をアップロードするだけ。AIがメイク・肌・ヘア・服装・眉など複数軸を女性向けに分析し、今のあなたが最も変わりやすい場所を可視化します。無料プレビューあり、続きは¥500。写真は保存されません。',
+  description: '写真をアップロードするだけ。AIがメイク・肌・ヘア・服装・眉など複数軸を女性向けに分析し、今のあなたが最も変わりやすい場所を可視化します。無料プレビューあり、続きは¥500。無料プレビューの写真は7日を目安に自動削除されます。',
   robots: { index: true, follow: true },
 };
 
@@ -142,7 +142,7 @@ export default async function BelleMirrorLpPage() {
                 無料で7軸の概要が見れる。続きが要らなければ1円も払わなくていい。
               </p>
               <p style={{ fontSize: '11px', color: 'rgba(240,236,228,0.25)', marginTop: '6px' }}>
-                続きは¥500（任意）・Stripe決済・写真はAI分析後に削除
+                続きは¥500（任意）・Stripe決済・無料プレビューの写真は7日を目安に自動削除
               </p>
             </div>
           </div>
@@ -685,15 +685,16 @@ export default async function BelleMirrorLpPage() {
             <div style={{ textAlign: 'center', marginBottom: '28px' }}>
               <div className="m-tag">プライバシーについて</div>
               <h2 style={{ fontSize: 'clamp(18px,4vw,24px)', fontWeight: 800, fontFamily: 'Georgia, serif', color: '#fff', lineHeight: 1.4 }}>
-                写真はサーバーに<br />保存されません。
+                写真の取り扱い<br />について。
               </h2>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               {[
                 ['', 'アップロードした写真はHTTPS通信でAIに送信されます', 'ブラウザとAIサーバー間の通信は暗号化されています。'],
                 ['', 'AI（Claude Vision）が写真を分析します', '写真データはAnthropicのAPIを経由して分析されます。'],
-                ['', '保存されるのは「分析結果テキスト」だけ', '過去の分析を後から見返せるよう、テキスト結果のみを保存します。写真そのものはFinemeのデータベースには一切保存されません。'],
-                ['', '写真データは分析完了後に削除されます', '分析が終わった瞬間から、写真データへのアクセスはなくなります。残るのはテキストの分析結果だけです。'],
+                ['', '写真は非公開のストレージに保存されます', '無料プレビューのみの場合は7日を目安に写真が自動削除され、残るのは分析結果のテキストのみです。購入済みの分析は、レポートを見返すために写真も一緒に保存されます。'],
+                ['', '購入済みの写真はご本人だけが見られます', 'レポートの写真は、ご本人の確認のうえ期限付きのURLでだけ表示します。サブスクリプション解約後90日が経つと、写真・分析データは自動で削除されます。'],
+                ['', 'AIの学習や第三者への提供には使いません', '写真をAIモデルの学習データとして提供したり、第三者に販売・提供したり、広告に使ったりすることはありません。'],
               ].map(([icon, title, desc], i) => (
                 <div key={i} style={{ display: 'flex', gap: '16px', padding: '16px 20px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(236,232,223,0.055)', borderRadius: '12px' }}>
                   <span style={{ fontSize: '22px', flexShrink: 0 }}>{icon}</span>
@@ -757,7 +758,7 @@ export default async function BelleMirrorLpPage() {
               無料で第一印象を見る →
             </Link>
             <p style={{ fontSize: '12px', color: 'rgba(255,255,255,0.2)', marginTop: '16px' }}>
-              無料プレビューあり ・ 続きは¥500（任意）・ 写真は分析後削除
+              無料プレビューあり ・ 続きは¥500（任意）・ 無料プレビューの写真は7日を目安に自動削除
             </p>
           </div>
         </section>

@@ -38,7 +38,7 @@ const SOURCES = [
     key: 'mirror',
     link: `${BASE_URL}/lp/mirror?src=pinterest`,
     fallbackTitle: '写真1枚で変われる余白が分かる | Fineme Mirror',
-    fallbackDesc: 'AIが写真を分析し、変われる余白を7軸で可視化。¥500から。写真は保存されません。',
+    fallbackDesc: 'AIが写真を分析し、変われる余白を7軸で可視化。¥500から。AIの学習には使いません。',
     caption: 'Mirror',
   },
 ];

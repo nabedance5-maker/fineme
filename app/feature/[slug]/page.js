@@ -384,7 +384,7 @@ export default async function ArticlePage(props) {
                 Fineme Mirror を見る →
               </Link>
               <p style={{ fontSize: '11px', color: 'rgba(255,255,255,0.2)', marginTop: '10px', fontFamily: 'var(--font-sans)' }}>
-                写真はAI分析後に削除 ・ Stripe決済 ・ 分析後に購入判断できます
+                無料プレビューの写真は7日を目安に自動削除 ・ Stripe決済 ・ 分析後に購入判断できます
               </p>
             </div>
           </div>

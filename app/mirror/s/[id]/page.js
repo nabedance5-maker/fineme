@@ -104,7 +104,7 @@ export default async function MirrorSharePage(props) {
             あなたの「変われる余白」は？
           </p>
           <p style={{ fontSize: '13px', color: 'rgba(232,228,220,0.55)', lineHeight: 1.8, margin: '0 0 20px' }}>
-            写真1枚・20〜40秒。AIが7軸の変容余地を地図にします。<br />無料で概要が見れて、写真は分析後に削除されます。
+            写真1枚・20〜40秒。AIが7軸の変容余地を地図にします。<br />無料で概要が見れて、無料プレビューの写真は7日を目安に自動削除されます。
           </p>
           <Link href="/mirror" style={{ display: 'inline-block', padding: '15px 40px', background: 'linear-gradient(135deg,#c8a45a,#e8c97a)', borderRadius: '12px', color: '#0d1117', fontWeight: 900, fontSize: '16px', textDecoration: 'none', boxShadow: '0 8px 32px rgba(0,0,0,0.42)' }}>
             無料で試す →

@@ -1132,7 +1132,7 @@ export default function ServiceLog({ withSideNav = false }) {
             </div>
 
             <a class="lnx-cta" href="${mirrorHref}">写真で確かめる →</a>
-            <p class="lnx-note">8つの要素を1つずつ見て、いちばん動かす価値がある場所を返します。写真は分析後に削除。</p>
+            <p class="lnx-note">8つの要素を1つずつ見て、いちばん動かす価値がある場所を返します。無料プレビューの写真は7日を目安に自動削除。</p>
           </div>`;
       }
 

@@ -1,6 +1,8 @@
 // POST /api/mirror/analyze
 // 写真をClaude Visionで分析し、New Me Logを生成
-// 写真はサーバーに保存しない。分析結果（テキスト）のみSupabaseに保存。
+// 写真は非公開ストレージ（Supabase Storage mirror-photos）に保存する。未購入（無料プレビューのみ）の
+// セッションの写真は cleanup-unpaid-mirror-photos が7日で自動削除し、分析結果テキストだけが残る。
+// 購入済みはレポート再表示のため写真ごと保存（表示は署名付きURL）。解約後90日でセッションごと削除。
 import { claudeClient, isCreditError } from '@/lib/ai';
 import { getSupabase } from '@/lib/supabase';
 import { BRAND_PHILOSOPHY } from '@/lib/brand-philosophy';
