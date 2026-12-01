@@ -21,10 +21,13 @@ export async function generateMetadata(props) {
       .eq('slug', params.slug)
       .single();
 
-    if (!provider) return { title: '契約者ページ | Fineme' };
+    if (!provider) return { title: '契約者ページ' };
 
     const catLabel = CATEGORY_LABELS[provider.main_category] || 'サービス';
-    const title = `${provider.name} — ${catLabel} | Fineme`;
+    // ページの <title> には全体の書式（'%s | Fineme'）で「| Fineme」が付くので、ここでは付けない（二重になる）。
+    // OGP・X 用は書式が掛からないので「| Fineme」付き
+    const title = `${provider.name} — ${catLabel}`;
+    const shareTitle = `${title} | Fineme`;
     const description = provider.tagline
       || (provider.description ? provider.description.slice(0, 120) : '')
       || `${provider.prefecture || ''}で活動する${catLabel}の専門家。Finemeで詳細を見る。`;
@@ -36,7 +39,7 @@ export async function generateMetadata(props) {
       description,
       alternates: { canonical: url },
       openGraph: {
-        title,
+        title: shareTitle,
         description,
         url,
         type: 'profile',
@@ -46,13 +49,13 @@ export async function generateMetadata(props) {
       },
       twitter: {
         card: 'summary_large_image',
-        title,
+        title: shareTitle,
         description,
         images: [image],
       },
     };
   } catch {
-    return { title: '契約者ページ | Fineme' };
+    return { title: '契約者ページ' };
   }
 }
 
