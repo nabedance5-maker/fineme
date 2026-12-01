@@ -40,7 +40,8 @@ export default async function sitemap() {
   ];
 
   const [providersRes, affiliatesRes, featuresRes] = await Promise.all([
-    supabase.from('providers').select('slug, updated_at').eq('status', 'active'),
+    // providers に status の列は無い（公開は published。2026-12-01 まで毎回エラーで店舗ページがサイトマップに入っていなかった）
+    supabase.from('providers').select('slug, updated_at').eq('published', true).or('admin_hidden.eq.false,admin_hidden.is.null'),
     supabase.from('affiliates').select('slug, updated_at').eq('is_active', true),
     // track を含めて取得する（含めないと女性向けBelle記事が/feature/配下の
     // 誤ったURLでサイトマップに登録されてしまう・2026-10-01発見・修正）

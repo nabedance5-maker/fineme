@@ -20,7 +20,7 @@ export async function GET(request) {
   const [pinterestRes, announceRes, providersRes, qandaRes, srcRes, xExpRes] = await Promise.all([
     supabase.from('sns_posts').select('post_type, text, posted, created_at').eq('channel', 'pinterest').order('created_at', { ascending: false }).limit(10),
     supabase.from('sns_posts').select('post_type, posted, created_at').eq('channel', 'provider_log_toolkit_announce'),
-    supabase.from('providers').select('id', { count: 'exact', head: true }).eq('status', 'active'),
+    supabase.from('providers').select('id', { count: 'exact', head: true }).eq('published', true),
     supabase.from('sns_posts').select('post_type, text, created_at').eq('channel', 'qanda_scout').order('created_at', { ascending: false }).limit(5),
     supabase.from('sns_posts').select('post_type, created_at').eq('channel', 'src_inbound').gte('created_at', since30d),
     supabase.from('sns_posts').select('created_at').eq('channel', 'x').eq('post_type', 'experience').order('created_at', { ascending: false }).limit(5),

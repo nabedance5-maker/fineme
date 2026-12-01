@@ -15,7 +15,9 @@ export async function generateMetadata(props) {
   try {
     const { data: provider } = await getSupabase()
       .from('providers')
-      .select('name, tagline, description, main_category, prefecture, photo_url, thumbnail')
+      // providers に tagline・thumbnail の列は無い（ひとことは catchphrase。2026-12-01 まで毎回エラーで
+      // 全店舗のタイトルが「契約者ページ | Fineme」になっていた）
+      .select('name, tagline:catchphrase, description, main_category, prefecture, photo_url')
       .eq('slug', params.slug)
       .single();
 
@@ -26,7 +28,7 @@ export async function generateMetadata(props) {
     const description = provider.tagline
       || (provider.description ? provider.description.slice(0, 120) : '')
       || `${provider.prefecture || ''}で活動する${catLabel}の専門家。Finemeで詳細を見る。`;
-    const image = provider.thumbnail || provider.photo_url || `${BASE_URL}/assets/images/og-image.png`;
+    const image = provider.photo_url || `${BASE_URL}/assets/images/og-image.png`;
     const url = `${BASE_URL}/provider/${params.slug}`;
 
     return {
