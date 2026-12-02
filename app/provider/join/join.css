@@ -50,6 +50,7 @@
 }
 .pj-sec-lead { font-size: 16px; line-height: 1.95; color: var(--dim); max-width: 720px; margin-bottom: 44px; }
 .pj-br-pc { display: none; }
+@media (min-width: 821px) { .pj-br-sp { display: none; } }
 .pj :is(h1, h2, h3, h4, .pj-statement-main, .pj-photo-h, .pj-final-h, summary) { word-break: auto-phrase; }
 @media (min-width: 821px) { .pj-br-pc { display: inline; } }
 

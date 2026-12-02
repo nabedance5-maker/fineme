@@ -1669,7 +1669,7 @@ export default function ProviderDashboardPage() {
           document.getElementById('tab-' + key)?.classList.remove('active');
         }
       });
-      if (!document.querySelector('.tab-btn[data-tab="referral"]')) document.getElementById('today-partner-banner')?.remove();
+      if (!document.querySelector('.tab-btn[data-tab="referral"]')) { document.getElementById('today-partner-banner')?.remove(); document.getElementById('today-partner-card')?.remove(); }
       window.__pdSyncRails?.();
       const want = new URLSearchParams(location.search).get('tab');
       if (removedActive || (want && !document.querySelector(`.tab-btn[data-tab="${want}"]`))) {
@@ -13451,6 +13451,22 @@ export default function ProviderDashboardPage() {
         }
       }
 
+      // 「今日の業務」の下の案内の行き先（登録済み→パートナー専用画面、未登録→/sales-partner のまま）
+      async function syncPartnerCard() {
+        const link = document.getElementById('today-partner-link');
+        if (!link) return;
+        try {
+          const res = await fetch('/api/provider/sales-partner', { headers: { 'Authorization': `Bearer ${getSupabaseToken()}` } });
+          if (!res.ok) return;
+          const { registered, partner } = await res.json();
+          if (registered && partner?.status === 'active' && partner.access_token) {
+            link.href = `/partner/${encodeURIComponent(partner.access_token)}`;
+            link.textContent = '紹介リンクを開く';
+          }
+        } catch {}
+      }
+      syncPartnerCard();
+
       document.getElementById('referral-optin-btn')?.addEventListener('click', async (e) => {
         const btn = e.currentTarget;
         btn.disabled = true;
@@ -13462,6 +13478,7 @@ export default function ProviderDashboardPage() {
           });
           if (!res.ok) { showToast('登録に失敗しました'); btn.disabled = false; btn.textContent = '紹介パートナーとして登録する'; return; }
           showToast('紹介パートナーに登録しました');
+          syncPartnerCard();
           checkRegistrationAndLoad();
         } catch {
           showToast('通信エラーが発生しました');
@@ -18021,6 +18038,11 @@ export default function ProviderDashboardPage() {
               <p className="muted" style={{ fontSize: '13px' }}>読み込み中…</p>
             </div>
             <div id="today-add-memo-wrap" style={{ display: 'none' }}></div>
+            {/* 紹介パートナーの案内（2026-12-03）。登録済みの店舗はパートナー専用画面へ、未登録なら /sales-partner へ（行き先は紹介報酬の初期化で差し替える） */}
+            <div id="today-partner-card" className="card stack partner-invite-card" style={{ padding: '16px 20px', gap: '10px', marginBottom: '72px' }}>
+              <p style={{ margin: 0, fontSize: '13.5px', lineHeight: 1.8, color: '#1a1410' }}>お知り合いの店舗様をご紹介ください。ご紹介先が契約されると、初月最大¥9,000＋毎月¥500の紹介報酬をお支払いします。</p>
+              <a id="today-partner-link" href="/sales-partner" target="_blank" rel="noopener noreferrer" className="btn btn-ghost" style={{ fontSize: '13px', alignSelf: 'flex-start' }}>紹介パートナーについて</a>
+            </div>
           </div>
         </div>
 
@@ -21627,7 +21649,7 @@ export default function ProviderDashboardPage() {
           {/* パートナー制度の条件を、使っている店主が毎日目にする場所に出す（2026-11-19）。金額は /sales-partner（app/sales-partner/reward.js）と同じ。
               デモ店舗でもそのまま出す（実際の制度） */}
           <div className="card stack partner-invite-card" style={{ padding: '20px 24px', gap: '10px', marginBottom: '14px' }}>
-            <div className="partner-invite-eyebrow">外見磨きの専門店のための「Fineme」 パートナー制度</div>
+            <div className="partner-invite-eyebrow">外見磨きの専門店のための「Fineme」 紹介パートナー制度</div>
             <h2 style={{ margin: 0, fontSize: '17px' }}>お知り合いのお店に、紹介するだけ。</h2>
             <p style={{ margin: 0, fontSize: '13.5px', lineHeight: 1.8, color: '#1a1410' }}>紹介したお店がFinemeを契約すると、初月はプラン料金の90%（最大9,000円）、翌月以降も契約が続く間ずっと月500円をお支払いします。</p>
             <p style={{ margin: 0, fontSize: '12px', lineHeight: 1.7, color: 'rgba(26,20,16,0.7)' }}>初月の報酬：ライト 4,500円 ／ スタンダード 6,300円 ／ プレミアム 9,000円。ご自身のお店の契約は対象外です。</p>

@@ -719,11 +719,11 @@ export default async function ProviderJoinPage(props) {
       <section className="pj-paper pj-paper-tight" id="partner">
         <div className="pj-container pj-narrow pj-center">
           <div className="pj-eyebrow pj-center" data-reveal>Partner</div>
-          <h2 className="pj-h2" data-reveal>使うかどうかは、別として。<br className="pj-br-pc" />紹介だけでも参加できます。</h2>
-          <p className="pj-sec-lead pj-narrow" data-reveal style={{ marginBottom: 28 }}>
-            Finemeのパートナー制度は、Finemeを使っていないお店の方でも参加できます。お知り合いのお店に紹介して、そのお店が契約すると初月最大9,000円、その後も契約が続く間は月500円ずつ積み上がります。
+          <h2 className="pj-h2" data-reveal>行きつけのお店に、<br className="pj-br-sp" />紹介するだけ。</h2>
+          <p className="pj-sec-lead pj-narrow" data-reveal style={{ marginBottom: 28, textAlign: 'left' }}>
+            外見磨きの専門店のための「Fineme」には、紹介パートナー制度があります。ご自身がFinemeと契約しているかどうかは問いません。お知り合いの店舗様をご紹介いただき、その店舗様がFinemeを契約された場合、初月はそのプラン月額の90%（最大¥9,000）、翌月以降は契約が続く間、1店舗につき毎月¥500を紹介報酬としてお支払いします（翌月末までにお支払い）。
           </p>
-          <a className="pj-btn pj-btn-ghost pj-btn-lg pj-partner-btn" href="/sales-partner" data-reveal>パートナー制度の詳細を見る</a>
+          <a className="pj-btn pj-btn-ghost pj-btn-lg pj-partner-btn" href="/sales-partner" data-reveal>紹介パートナーの詳細を見る</a>
         </div>
       </section>
 

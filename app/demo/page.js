@@ -5,6 +5,16 @@ import { useEffect, useState } from 'react';
 import { setBrowserSession } from '@/lib/browser-auth';
 import { DEMO_ONBOARDING_FLAG, DEMO_ACTIVE_KEY, DEMO_CODE_KEY, safeDemoRedirect } from '@/lib/demo';
 
+// 紹介パートナーの案内（2026-12-03）。デモを終えて戻ってきた画面・期限切れの画面の下に出す
+function PartnerLine() {
+  return (
+    <p style={{ margin: 0, paddingTop: 14, borderTop: '1px solid #dcd8ce', fontSize: 13, lineHeight: 1.8, color: '#55534d' }}>
+      Finemeには紹介パートナー制度があります。お知り合いの店舗のご紹介で、紹介報酬をお支払いします。
+      <a href="/sales-partner" style={{ marginLeft: 6, color: '#1f2a44', fontWeight: 600, textDecoration: 'underline', whiteSpace: 'nowrap' }}>詳しく見る</a>
+    </p>
+  );
+}
+
 export default function DemoPage() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -66,6 +76,7 @@ export default function DemoPage() {
           </p>
           <a href="/provider/inquiry" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 48, fontSize: 15, fontWeight: 600, borderRadius: 10, background: '#1f2a44', color: '#fff', textDecoration: 'none' }}>説明を聞く・続けて使いたい</a>
           <a href="/business/providers" style={{ textAlign: 'center', fontSize: 13, color: '#55534d' }}>店舗管理の機能を見る</a>
+          <PartnerLine />
         </div>
       </main>
     );
@@ -104,6 +115,7 @@ export default function DemoPage() {
           <li>メール・LINEの送信、決済、アカウントの変更は行われません。</li>
           <li>このブラウザで別の店舗にログインしている場合は、デモの店舗に切り替わります。</li>
         </ul>
+        <PartnerLine />
       </form>
     </main>
   );

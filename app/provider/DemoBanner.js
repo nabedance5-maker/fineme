@@ -79,6 +79,10 @@ export default function DemoBanner() {
           {plan === 'C' ? 'いまはPLAN C（すべての機能）で表示しています。' : `いまはPLAN ${plan}で表示しています。上のプランの機能には鍵が付きます。`}
         </span>
       </div>
+      {/* 紹介パートナーの案内（2026-12-03）。デモを閉じずに読めるよう別タブで開く */}
+      <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid rgba(255,255,255,.2)' }}>
+        Finemeには紹介パートナー制度があります。お知り合いの店舗のご紹介で、紹介報酬をお支払いします。<a href="/sales-partner" target="_blank" rel="noopener noreferrer" style={{ marginLeft: 6, color: '#e8cf7e', fontWeight: 700, textDecoration: 'underline', whiteSpace: 'nowrap' }}>詳しく見る</a>
+      </div>
       <button type="button" onClick={() => fold(true)} aria-label="注意書きをたたむ"
         style={{ position: 'absolute', top: 4, right: 4, width: 32, height: 32, border: 'none', background: 'transparent', color: '#fff', fontSize: 16, cursor: 'pointer' }}>
         ×

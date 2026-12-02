@@ -5,6 +5,7 @@ import { setTrackOnce, syncTrackWithServer } from '@/lib/track';
 import { getLocalAttributes, hasRequiredAttributes, syncAttributesWithServer } from '@/lib/attributes';
 import AttributeStep from '@/app/_components/AttributeStep';
 import MirrorReportCard from '@/app/_components/MirrorReportCard';
+import ReferralInvite from '@/app/_components/ReferralInvite';
 import { axisGlyph } from '@/lib/axis-glyph';
 
 const LS_SESSIONS_KEY = 'fineme:mirror:sessions'; // ['session_id1', 'session_id2', ...]
@@ -1338,6 +1339,9 @@ export default function BelleMirrorPage() {
           >
             別の写真で再分析する
           </button>
+
+          {/* 紹介パートナーの案内（結果ページの最下部・2026-12-03） */}
+          <ReferralInvite track="belle" />
         </div>
       )}
     </main>

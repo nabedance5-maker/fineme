@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { LocationPrompt } from '@/app/_components/LocationPrompt';
+import ReferralInvite from '@/app/_components/ReferralInvite';
 import { freshAccessToken } from '@/lib/browser-auth';
 import { firstStepOf, recommendedFirstOf, isFirstChosenByUser, withFirstStep, clearLegacyOverride } from '@/lib/compass';
 import { habitItemLabel, WANT_CHANGE_OPTIONS } from '@/lib/axis-habits';
@@ -1774,6 +1775,9 @@ export default function DiagnosisResultPage() {
               </div>
             </div>
             <LocationPrompt accessToken={accessToken} />
+            {/* 紹介パートナーの案内（2026-12-03）。結果が描画された時だけ出す */}
+            <style>{`.result-referral { display: none; } #result-root:has(#share-block) ~ .result-referral { display: block; }`}</style>
+            <ReferralInvite track="male" className="result-referral" />
           </div>
         </div>
       </main>
