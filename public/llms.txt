@@ -33,8 +33,8 @@ Me Scan（8軸の外見磨きタイプ診断）・136タイプ体系・Fineme Co
 - 他の予約サイトとの併用可。プランはいつでも切り替え可。解約は月末までの手続きで翌月から課金停止
 - 相談（オンライン・無料）：https://www.fineme.me/provider/inquiry
 
-## 営業パートナー募集（業務委託・完全歩合）
-Fineme 店舗向けを店舗に紹介する営業パートナーを募集している。URL: https://www.fineme.me/sales-partner
+## 紹介パートナー募集（業務委託・完全歩合）
+Fineme 店舗向けをお店に紹介していただく「紹介パートナー」を募集している。URL: https://www.fineme.me/sales-partner
 
 - 働き方：完全リモート・副業可・ノルマなし。活動する日時・場所・方法は自分で決められる
 - 費用：登録料・研修費・教材費など一切かからない
@@ -52,7 +52,7 @@ Fineme 店舗向けを店舗に紹介する営業パートナーを募集して�
 - 7軸変容ガイド: https://www.fineme.me/guide
 - Finemeとは: https://www.fineme.me/about
 - 店舗向けのご案内: https://www.fineme.me/provider/join
-- 営業パートナー募集: https://www.fineme.me/sales-partner
+- 紹介パートナー募集: https://www.fineme.me/sales-partner
 
 ### 男性向け（Fineme）
 - Me Scan（無料の外見磨きタイプ診断）: https://www.fineme.me/diagnosis
@@ -116,7 +116,7 @@ Fineme 店舗向けを店舗に紹介する営業パートナーを募集して�
 - ネイルサロンで付け替えに来なくなったお客様を呼び戻す方法とLINEの文面例: https://www.fineme.me/shop-guide/nail-salon-dormant
 - まつ毛サロンの顧客管理：デザイン・使った商材・目元の状態を記録する方法: https://www.fineme.me/shop-guide/lash-salon-customer-management
 
-### 営業パートナーガイド（営業代行・紹介の副業を探している方向け）
+### 紹介パートナーガイド（営業代行・紹介の副業を探している方向け）
 - 一覧: https://www.fineme.me/sales-partner/guide
 - 初期費用なしの営業代行・紹介の副業の選び方：避けたい案件の見分け方: https://www.fineme.me/sales-partner/guide/no-initial-cost
 - ストック型報酬の営業副業とは：単発報酬との違いと計算例: https://www.fineme.me/sales-partner/guide/stock-commission

@@ -19,7 +19,7 @@ export function PartnerPageMock() {
   return (
     <div className="sp-mock">
       <span className="pj-mock-tag">画面イメージ</span>
-      <p className="sp-mock-kicker">Fineme 営業パートナー管理画面</p>
+      <p className="sp-mock-kicker">Fineme 紹介パートナー管理画面</p>
       <p className="sp-mock-name">あなた さん</p>
       <div className="sp-mock-card">
         <span className="sp-mock-label">あなたの紹介コード</span>
@@ -150,7 +150,7 @@ export function ApplyForm() {
     if (!name || !email) { setState('error'); setMsg('お名前とメールアドレスを入力してください。'); return; }
     if (!fd.get('consent')) { setState('error'); setMsg('プライバシーポリシーへの同意が必要です。'); return; }
     const message = [
-      '【営業パートナー応募】',
+      '【紹介パートナー応募】',
       `営業・紹介の経験: ${fd.get('experience') || '未選択'}`,
       `紹介できそうな店舗・業種: ${String(fd.get('targets') || '').trim() || '未記入'}`,
       '',

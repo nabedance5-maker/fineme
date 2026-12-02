@@ -21,7 +21,7 @@ const CATEGORY_LABEL = {
   eyebrow: '眉毛サロン', hairremoval: '脱毛', esthetic: 'エステ・フェイシャル',
   whitening: '歯のホワイトニング', orthodontics: '歯列矯正', nail: 'ネイル',
   aga: 'AGA・薄毛治療', consulting: 'コンサルティング', other: 'その他',
-  sales_partner: '営業パートナー応募',
+  sales_partner: '紹介パートナー応募',
 };
 
 async function __POST(request) {
@@ -106,11 +106,11 @@ async function __POST(request) {
         await resend.emails.send({
           from: 'Fineme <noreply@fineme.me>',
           to: email,
-          subject: isPartner ? `【Fineme】営業パートナーへのご応募を受け付けました` : isMonitor ? `【Fineme】無料モニターへのご応募を受け付けました` : `【Fineme】お問い合わせを受け付けました`,
+          subject: isPartner ? `【Fineme】紹介パートナーへのご応募を受け付けました` : isMonitor ? `【Fineme】無料モニターへのご応募を受け付けました` : `【Fineme】お問い合わせを受け付けました`,
           text: [
             `${contactName} 様`,
             '',
-            isPartner ? 'この度はFinemeの営業パートナーにご応募いただき、ありがとうございます。' : 'この度はFinemeへお問い合わせいただき、ありがとうございます。',
+            isPartner ? 'この度はFinemeの紹介パートナーにご応募いただき、ありがとうございます。' : 'この度はFinemeへお問い合わせいただき、ありがとうございます。',
             isPartner ? '以下の内容で受け付けました。内容を拝見し、オンライン面談の日程をご連絡します。' : '以下の内容で受け付けました。ご希望の日時をもとに、担当者からオンライン相談の日時とURLをご連絡します。',
             '',
             '━━━━━━━━━━━━━━━━━━',

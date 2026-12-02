@@ -15,7 +15,7 @@ export async function generateMetadata(props) {
   const a = (await getGuides('partner')).find((x) => x.slug === slug);
   if (!a) return {};
   return {
-    title: `${a.title}｜Fineme 営業パートナーガイド`,
+    title: `${a.title}｜Fineme 紹介パートナーガイド`,
     description: a.description,
     alternates: { canonical: `https://www.fineme.me${PARTNER_GUIDE_BASE}/${a.slug}` },
     openGraph: { title: a.title, description: a.description, type: 'article', siteName: 'Fineme', locale: 'ja_JP' },
@@ -31,10 +31,10 @@ export default async function PartnerGuideArticle(props) {
     <BizGuideArticle
       article={article}
       base={PARTNER_GUIDE_BASE}
-      hubLabel="営業パートナーガイド"
+      hubLabel="紹介パートナーガイド"
       all={all}
       cta={{
-        heading: 'Fineme 営業パートナーについて',
+        heading: 'Fineme 紹介パートナーについて',
         href: '/sales-partner',
         label: '募集の詳細を見る（応募無料）',
         sub: { href: '/sales-partner#apply', label: 'すぐに応募する' },

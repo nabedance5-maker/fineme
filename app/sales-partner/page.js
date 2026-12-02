@@ -14,7 +14,7 @@ export const metadata = {
   alternates: { canonical: 'https://www.fineme.me/sales-partner' },
   robots: { index: true, follow: true },
   openGraph: {
-    title: '売るたびにゼロから、を終わらせる。| Fineme 営業パートナー募集',
+    title: '売るたびにゼロから、を終わらせる。| Fineme 紹介パートナー募集',
     description: '紹介した店舗が使い続ける限り、毎月の報酬が積み上がる。完全歩合・完全リモート・副業可。',
     url: 'https://www.fineme.me/sales-partner',
     siteName: 'Fineme',
@@ -50,7 +50,7 @@ const FAQ = [
   ['費用はかかりますか？', 'かかりません。登録・専用ページの利用に費用はありません。'],
   ['ノルマはありますか？', 'ありません。紹介する数もペースも、ご自身で決められます。'],
   ['紹介はどうやって記録されますか？', '専用ページにある紹介URL（または紹介コード）から店舗が申し込むと、自動であなたの紹介として記録されます。紹介人数、課金中の店舗、今月の見込み報酬、累計報酬額は専用ページでいつでも確認できます。'],
-  ['報酬はいつ支払われますか？', '店舗の支払いを確認した月を月末で締め、翌月25日に、あなたが登録した受け取り口座へ自動で送金します。'],
+  ['報酬はいつ支払われますか？', '店舗の支払いを確認した月を月末で締め、翌月末に、あなたが登録した受け取り口座へ自動で送金します。'],
   ['紹介した店舗が解約したらどうなりますか？', 'その店舗の継続報酬は、契約が続いている月の分だけ発生します。解約した月の後は発生しません。'],
   ['副業でも大丈夫ですか？', '大丈夫です。時間と場所の指定はありません。お勤め先の副業の規定はご自身でご確認ください。'],
   ['確定申告は必要ですか？', '業務委託の報酬になるため、収入の額によってはご自身での申告が必要です。'],
@@ -79,7 +79,7 @@ export default function SalesPartnerPage() {
         <div className="pj-container pj-hero-grid">
           <div className="pj-hero-copy">
             <div className="pj-chips pj-rise" style={{ '--d': '0ms' }}>
-              <span className="pj-chip">営業パートナー募集</span>
+              <span className="pj-chip">紹介パートナー募集</span>
               <span className="pj-chip">完全歩合・業務委託</span>
               <span className="pj-chip">完全リモート・副業可</span>
             </div>
@@ -208,7 +208,7 @@ export default function SalesPartnerPage() {
         <div className="pj-container">
           <div className="pj-eyebrow" data-reveal>Our promise</div>
           <h2 className="pj-h2" data-reveal>始まったばかりの制度だから、<br className="pj-br-pc" />約束を先に書いておきます。</h2>
-          <p className="pj-sec-lead" data-reveal>この営業パートナー制度は2026年秋に始まりました。お見せできる実績はまだありません。その代わりに、運営として守ることを明記します。</p>
+          <p className="pj-sec-lead" data-reveal>この紹介パートナー制度は2026年秋に始まりました。お見せできる実績はまだありません。その代わりに、運営として守ることを明記します。</p>
           <div className="pj-two sp-three">
             <div className="pj-panel" data-reveal>
               <h3>条件を書面で</h3>
@@ -220,7 +220,7 @@ export default function SalesPartnerPage() {
             </div>
             <div className="pj-panel" data-reveal style={{ '--d': '180ms' }}>
               <h3>支払いを止めない</h3>
-              <p>店舗の支払いを確認した月を月末で締め、翌月25日に、あなたが登録した受け取り口座へ自動で送金します。</p>
+              <p>店舗の支払いを確認した月を月末で締め、翌月末に、あなたが登録した受け取り口座へ自動で送金します。</p>
             </div>
           </div>
         </div>
@@ -267,7 +267,7 @@ export default function SalesPartnerPage() {
               </details>
             ))}
           </div>
-            <p className="pj-sec-lead" style={{ marginTop: 20 }}>始める前に読んでおきたいこと：<a href="/sales-partner/guide">営業パートナーガイド</a>（避けたい案件の見分け方・ストック型報酬の計算例・未経験からの始め方）</p>
+            <p className="pj-sec-lead" style={{ marginTop: 20 }}>始める前に読んでおきたいこと：<a href="/sales-partner/guide">紹介パートナーガイド</a>（避けたい案件の見分け方・ストック型報酬の計算例・未経験からの始め方）</p>
         </div>
       </section>
 

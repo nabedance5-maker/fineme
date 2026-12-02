@@ -56,7 +56,7 @@ export default function PartnerPortalPage(props) {
 
   return (
     <div style={{ ...wrap, maxWidth: collaborator ? '760px' : wrap.maxWidth }}>
-      <p style={{ fontSize: '12px', color: '#9ca3af', letterSpacing: '.08em', textTransform: 'uppercase', margin: '0 0 6px' }}>{collaborator ? 'Fineme 協業者管理画面' : 'Fineme 営業パートナー管理画面'}</p>
+      <p style={{ fontSize: '12px', color: '#9ca3af', letterSpacing: '.08em', textTransform: 'uppercase', margin: '0 0 6px' }}>{collaborator ? 'Fineme 協業者管理画面' : 'Fineme 紹介パートナー管理画面'}</p>
       <h1 style={{ fontSize: '22px', fontWeight: 800, margin: '0 0 24px', color: '#e8e4dc' }}>{partner.name} さん</h1>
 
       {partner.status !== 'active' && (

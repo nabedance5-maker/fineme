@@ -70,7 +70,7 @@ async function __POST(request) {
     .select('id, referral_code, status, access_token')
     .single();
 
-  if (error) return Response.json({ error: '営業パートナー登録に失敗しました' }, { status: 500 });
+  if (error) return Response.json({ error: '紹介パートナー登録に失敗しました' }, { status: 500 });
 
   return Response.json({ registered: true, partner: created });
 }

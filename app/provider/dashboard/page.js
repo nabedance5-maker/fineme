@@ -13460,13 +13460,13 @@ export default function ProviderDashboardPage() {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${getSupabaseToken()}` },
           });
-          if (!res.ok) { showToast('登録に失敗しました'); btn.disabled = false; btn.textContent = '営業パートナーとして登録する'; return; }
-          showToast('営業パートナーに登録しました');
+          if (!res.ok) { showToast('登録に失敗しました'); btn.disabled = false; btn.textContent = '紹介パートナーとして登録する'; return; }
+          showToast('紹介パートナーに登録しました');
           checkRegistrationAndLoad();
         } catch {
           showToast('通信エラーが発生しました');
           btn.disabled = false;
-          btn.textContent = '営業パートナーとして登録する';
+          btn.textContent = '紹介パートナーとして登録する';
         }
       });
 
@@ -13479,7 +13479,7 @@ export default function ProviderDashboardPage() {
           const res = await fetch(`/api/billing/referrals?provider_id=${encodeURIComponent(pid)}`, { headers: { 'Authorization': `Bearer ${getSupabaseToken()}` } });
           if (!res.ok) { if (listEl) listEl.innerHTML = authErrorHtml(res); return; }
           const data = await res.json();
-          if (data.not_registered) { if (listEl) listEl.innerHTML = '<p class="muted">営業パートナー登録が必要です。</p>'; return; }
+          if (data.not_registered) { if (listEl) listEl.innerHTML = '<p class="muted">紹介パートナー登録が必要です。</p>'; return; }
           const { referrals, summary } = data;
           if (summary?.referral_code) { fnCode = summary.referral_code; if (codeEl) codeEl.textContent = fnCode; }
 
@@ -21637,12 +21637,12 @@ export default function ProviderDashboardPage() {
             </div>
           </div>
           <div id="referral-optin-prompt" className="card stack" style={{ padding: '24px', gap: '14px', display: 'none' }}>
-            <h2 style={{ margin: '0', fontSize: '16px' }}>紹介報酬（営業パートナー）</h2>
+            <h2 style={{ margin: '0', fontSize: '16px' }}>紹介報酬（紹介パートナー）</h2>
             <p className="muted" style={{ fontSize: '13px', margin: '0', lineHeight: '1.7' }}>
               Finemeを他の店舗・事業者にご紹介いただくと、直接ご紹介いただいた契約者が月額課金を継続している間、継続的な紹介報酬が発生します。
               これは掲載契約とは別の、任意の登録です。登録しなくても掲載のご利用に影響はありません。
             </p>
-            <button className="btn" style={{ alignSelf: 'flex-start' }} id="referral-optin-btn">営業パートナーとして登録する</button>
+            <button className="btn" style={{ alignSelf: 'flex-start' }} id="referral-optin-btn">紹介パートナーとして登録する</button>
           </div>
 
           <div id="referral-registered-content" className="card stack" style={{ padding: '24px', gap: '16px', display: 'none' }}>
@@ -21660,7 +21660,7 @@ export default function ProviderDashboardPage() {
                 <button className="btn btn-ghost" style={{ fontSize: '13px', flex: '1' }} id="copy-referral-url-btn">紹介URLをコピー</button>
               </div>
               <div id="referral-qr-box" style={{ display: 'none', marginTop: '12px', textAlign: 'center' }}></div>
-              <a id="referral-portal-link" href="#" target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', marginTop: '10px', fontSize: '12px', color: '#6366f1' }}>専用の営業パートナー管理画面を開く ↗</a>
+              <a id="referral-portal-link" href="#" target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', marginTop: '10px', fontSize: '12px', color: '#6366f1' }}>専用の紹介パートナー管理画面を開く ↗</a>
             </div>
 
             {/* サマリーカード */}

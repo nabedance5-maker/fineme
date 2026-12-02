@@ -219,7 +219,7 @@ export default function AdminSalesPartnersPage() {
         const text = [
           `${created.name} 様`,
           '',
-          'Fineme営業パートナーのご登録が完了しました。',
+          'Fineme紹介パートナーのご登録が完了しました。',
           '',
           `紹介コード：${created.referral_code}`,
           '',

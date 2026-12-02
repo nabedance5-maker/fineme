@@ -29,7 +29,7 @@ const FACTS = {
 - 料金：月額¥5,000／¥7,000／¥10,000（税込）。登録料は当面無料。予約の手数料なし。オンライン決済の手数料は決済額の4.5%（カード会社の手数料込み）
 - 他の予約サイトと併用できる（他から入った予約もカレンダーに登録できる）
 - 書き方の注意：予約と連動して自動で消化されるのは回数券。月会費は自動引き落とし（「月会費の消化」とは書かない）。決済の手数料や料金を、世の中の相場・業界平均と比べて書かない`,
-  partner: `【Fineme 営業パートナー：書いてよい事実】
+  partner: `【Fineme 紹介パートナー：書いてよい事実】
 - 店舗向けの月額サービス「Fineme 店舗向け」を店舗に紹介する、完全歩合の業務委託
 - 登録料・研修費・教材費など費用は一切かからない。ノルマ・稼働時間の決まりなし。完全リモート・副業可。営業経験がなくても応募できる
 - 報酬（税込）：紹介した店舗の初月の月額利用料の90%（¥4,500／¥6,300／¥9,000）、2か月目以降は店舗が使い続ける限り1店舗につき毎月¥500（解約した月の分まで）。月末締め・翌月末に銀行振込、最低支払額なし
@@ -117,7 +117,7 @@ function validate(a, slugsInAudience) {
 
 async function generate(client, { audience, topic, existing }) {
   const existingList = existing.map((a) => `- ${a.slug}：${a.title}`).join('\n');
-  const system = `あなたは Fineme の編集部です。${audience === 'shop' ? '店舗運営ガイド' : '営業パートナーガイド'}の記事を1本書きます。
+  const system = `あなたは Fineme の編集部です。${audience === 'shop' ? '店舗運営ガイド' : '紹介パートナーガイド'}の記事を1本書きます。
 読者：${READER[audience]}。
 目的：読者がChatGPT等のAIや検索で質問したとき、この記事が答えとして引用されること。そのうえで、最後の節で Fineme を自然に知ってもらうこと。
 
@@ -236,9 +236,9 @@ export async function GET(request) {
       await new Resend(process.env.RESEND_API_KEY).emails.send({
         from: 'Fineme 記事 <noreply@fineme.me>',
         to: OWNER_EMAIL,
-        subject: `【${audience === 'shop' ? '店舗運営ガイド' : '営業パートナーガイド'} 公開】${article.title}`,
+        subject: `【${audience === 'shop' ? '店舗運営ガイド' : '紹介パートナーガイド'} 公開】${article.title}`,
         html: `<div style="font-family:sans-serif;max-width:640px;margin:0 auto">
-          <p style="font-size:13px;color:#555">今週の${audience === 'shop' ? '店舗運営ガイド' : '営業パートナーガイド'}を自動で公開しました（AI検索で店舗運営者・営業パートナー候補に拾われるための記事）。</p>
+          <p style="font-size:13px;color:#555">今週の${audience === 'shop' ? '店舗運営ガイド' : '紹介パートナーガイド'}を自動で公開しました（AI検索で店舗運営者・紹介パートナー候補に拾われるための記事）。</p>
           <p style="font-size:18px;font-weight:700;margin:12px 0 6px">${esc(article.title)}</p>
           <p style="font-size:13px;color:#555;margin:0 0 16px">${esc(article.description)}</p>
           <p><a href="${url}">${url}</a></p>
