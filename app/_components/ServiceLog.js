@@ -400,34 +400,48 @@ export default function ServiceLog({ withSideNav = false }) {
       .ltp-empty-icon { font-size: 7cqw; margin-bottom: 10px; opacity: .55; }
       .ltp-empty-text { font-size: 2.6cqw; color: rgba(71,48,32,.55); line-height: 1.8; margin: 0; }
 
-      /* ── 冒頭のカレンダー（.lcal-。Muse第2弾 §11・渡邉承認 2026-11-24）── */
-      .lcal { background: #151b24; border: 1px solid rgba(236,232,223,0.143); border-radius: 14px; padding: 16px 0 14px; margin: 0 0 18px; min-width: 0; }
-      .lcal-head { padding: 0 16px; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-      .lcal-title { font-family: 'Shippori Mincho', Georgia, serif; font-size: 15px; font-weight: 700; color: rgba(232,228,220,0.92); margin: 0; }
-      .lcal-sum { font-size: 11.5px; color: rgba(232,228,220,0.6); margin: 0; }
-      .lcal-sum b { color: #c8a45a; font-weight: 800; }
-      .lcal-strip { display: flex; gap: 4px; overflow-x: auto; padding: 12px 16px 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-      .lcal-strip::-webkit-scrollbar { display: none; }
-      .lcal-day { flex: 0 0 44px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 7px; border-radius: 10px; cursor: pointer; font-family: inherit; background: transparent; border: 1px solid transparent; color: rgba(232,228,220,0.78); position: relative; }
-      .lcal-day:hover { background: rgba(255,255,255,0.03); }
-      .lcal-day.is-selected { border-color: rgba(200,164,90,0.55); background: rgba(200,164,90,0.08); }
-      .lcal-day.is-past { color: rgba(232,228,220,0.5); }
-      .lcal-mon { position: absolute; top: -11px; left: 2px; font-size: 9.5px; font-weight: 700; color: rgba(200,164,90,0.8); white-space: nowrap; }
-      .lcal-wd { font-size: 9.5px; color: rgba(232,228,220,0.4); }
-      .lcal-wd.is-sun { color: rgba(220,120,110,0.7); }
-      .lcal-wd.is-sat { color: rgba(120,160,220,0.7); }
-      .lcal-num { font-size: 14px; font-weight: 700; line-height: 1.2; }
-      .lcal-day.is-today .lcal-num { color: #0d1117; background: #c8a45a; border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; }
-      .lcal-dots { display: flex; gap: 3px; height: 7px; align-items: center; }
-      .lcal-dot { width: 7px; height: 7px; border-radius: 50%; box-sizing: border-box; }
-      .lcal-dot-done { background: #c8a45a; }
-      .lcal-dot-booked { background: #6aa88a; }
-      .lcal-dot-guide { border: 1.5px dashed rgba(200,164,90,0.6); }
-      .lcal-dot-overdue { border: 1.5px solid rgba(220,140,100,0.85); }
-      .lcal-legend { display: flex; gap: 12px; flex-wrap: wrap; padding: 4px 16px 0; font-size: 10.5px; color: rgba(232,228,220,0.45); }
+      /* ── 冒頭の切り替え（金額／カレンダー）と月のカレンダー（.lcal-。渡邉指示 2026-12-03）── */
+      .ltop { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
+      .ltop-title { font-family: 'Shippori Mincho', Georgia, serif; font-size: 16px; font-weight: 700; color: rgba(232,228,220,0.92); margin: 0; }
+      .ltop-tabs { display: flex; margin-left: auto; background: #151b24; border: 1px solid rgba(236,232,223,0.16); border-radius: 99px; padding: 3px; }
+      .ltop-tab { min-height: 38px; padding: 0 18px; border: none; border-radius: 99px; background: transparent; color: rgba(232,228,220,0.6); font-size: 13px; font-weight: 700; font-family: inherit; cursor: pointer; }
+      .ltop-tab[aria-pressed="true"] { background: #c8a45a; color: #0d1117; }
+      .ltop-sum { text-align: center; font-size: 12px; color: rgba(232,228,220,0.6); margin: 0 0 12px; }
+      .ltop-sum b { color: #c8a45a; font-weight: 800; }
+      .lcal { background: #f3e8cf; color: #472000; border-radius: 12px; padding: 14px 12px 12px; margin: 0 0 22px; box-shadow: 0 14px 36px rgba(0,0,0,.35); }
+      .lcal-nav { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+      .lcal-nav-btn { width: 44px; height: 44px; border: none; background: transparent; color: #6b4a2a; font-size: 22px; line-height: 1; font-family: inherit; cursor: pointer; border-radius: 50%; }
+      .lcal-nav-btn:hover { background: rgba(71,32,0,0.07); }
+      .lcal-month { font-family: 'Shippori Mincho', Georgia, serif; font-size: 19px; font-weight: 700; margin: 0; }
+      .lcal-sum { text-align: center; font-size: 12px; color: #6b4a2a; margin: 0 0 10px; }
+      .lcal-sum b { color: #472000; font-weight: 800; }
+      .lcal-today { border: 1px solid rgba(71,32,0,0.35); background: transparent; color: #472000; border-radius: 99px; font-size: 11px; font-family: inherit; padding: 6px 12px; margin-left: 8px; cursor: pointer; }
+      .lcal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid rgba(71,32,0,0.2); border-left: 1px solid rgba(71,32,0,0.2); background: #fbf5e6; }
+      .lcal-wd, .lcal-cell { border-right: 1px solid rgba(71,32,0,0.2); border-bottom: 1px solid rgba(71,32,0,0.2); }
+      .lcal-wd { text-align: center; font-size: 11px; font-weight: 700; padding: 5px 0; background: #ecdcb9; }
+      .lcal-wd.is-sun, .lcal-cell.is-sun .lcal-num { color: #b23a26; }
+      .lcal-wd.is-sat, .lcal-cell.is-sat .lcal-num { color: #2f5a94; }
+      .lcal-cell { min-height: 56px; min-width: 0; padding: 5px 2px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 5px; font-family: inherit; color: inherit; background: transparent; border-top: none; border-left: none; border-radius: 0; box-sizing: border-box; }
+      .lcal-cell.is-out { background: rgba(71,32,0,0.04); }
+      button.lcal-cell { cursor: pointer; background: #f6e6bd; }
+      button.lcal-cell:hover { background: #efd99f; }
+      button.lcal-cell:focus-visible { outline: 2px solid #472000; outline-offset: -2px; }
+      .lcal-num { font-size: 14px; font-weight: 600; line-height: 24px; width: 24px; text-align: center; }
+      .lcal-cell.is-today .lcal-num { color: #fff; background: #472000; border-radius: 50%; }
+      .lcal-dots { display: flex; gap: 3px; min-height: 9px; align-items: center; }
+      .lcal-dot { width: 9px; height: 9px; border-radius: 50%; box-sizing: border-box; flex-shrink: 0; }
+      .lcal-dot-done { background: #b07d1e; }
+      .lcal-dot-booked { background: #2f7a55; }
+      .lcal-dot-guide { border: 2px dotted #9a6a14; }
+      .lcal-dot-overdue { border: 2px solid #c0562c; }
+      .lcal-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; padding: 10px 2px 0; font-size: 11px; color: #6b4a2a; }
       .lcal-legend span { display: inline-flex; align-items: center; gap: 5px; }
-      .lcal-detail { margin: 10px 16px 0; padding: 12px 13px; background: rgba(255,255,255,0.025); border-radius: 10px; }
-      .lcal-detail-date { font-size: 12px; font-weight: 800; color: rgba(232,228,220,0.85); margin: 0 0 8px; }
+      .lcal-hint { font-size: 11px; color: #6b4a2a; margin: 8px 2px 0; line-height: 1.7; }
+      .lcal-pop-overlay { position: fixed; inset: 0; z-index: 998; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
+      .lcal-pop { width: 100%; max-width: 400px; max-height: 80vh; overflow-y: auto; background: #151b24; border: 1px solid rgba(236,232,223,0.2); border-radius: 14px; padding: 8px 16px 14px; box-sizing: border-box; box-shadow: 0 24px 60px rgba(0,0,0,.55); }
+      .lcal-pop-head { display: flex; align-items: center; justify-content: space-between; }
+      .lcal-pop-date { font-size: 15px; font-weight: 800; color: rgba(232,228,220,0.92); margin: 0; }
+      .lcal-pop-close { width: 44px; height: 44px; margin-right: -12px; border: none; background: transparent; color: rgba(232,228,220,0.7); font-size: 22px; cursor: pointer; }
       .lcal-ev { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid rgba(232,228,220,0.06); flex-wrap: wrap; }
       .lcal-ev:first-of-type { border-top: none; }
       .lcal-ev-kind { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
@@ -438,8 +452,6 @@ export default function ServiceLog({ withSideNav = false }) {
       .lcal-ev-name { font-size: 12.5px; color: rgba(232,228,220,0.85); flex: 1 1 120px; min-width: 0; }
       .lcal-ev-sub { display: block; font-size: 10.5px; color: rgba(232,228,220,0.42); margin-top: 2px; }
       .lcal-ev-jump { font-size: 11px; font-family: inherit; background: none; border: 1px solid rgba(232,228,220,0.16); color: rgba(232,228,220,0.7); border-radius: 8px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
-      .lcal-none, .lcal-empty { font-size: 11.5px; color: rgba(232,228,220,0.4); margin: 0; line-height: 1.7; }
-      .lcal-empty { padding: 8px 16px 0; }
       .log-card.is-flash { box-shadow: 0 0 0 2px rgba(200,164,90,0.6); transition: box-shadow .3s; }
 
       /* ── 支出から見えること（.lan- = Log ANalysis） ── */
@@ -480,8 +492,9 @@ export default function ServiceLog({ withSideNav = false }) {
     let mirrorAxis = null;    // Mirror が指した1点
     let hasDiagnosis = false;
     let hasMirror = false;
-    let calSelected = null;   // カレンダーで選んでいる日（null＝今日）
-    let calScrollLeft = null; // カレンダーの横スクロール位置（render()で作り直しても保つ。null＝今日へ寄せる）
+    let topView = 'money';    // 冒頭の表示。'money'＝金額（投資額カード・支出の推移）／'calendar'＝月のカレンダー
+    try { if (localStorage.getItem('fineme:log:topview') === 'calendar') topView = 'calendar'; } catch {}
+    let calMonth = null;      // カレンダーで見ている月 'YYYY-MM'（null＝今月）
     let activeFvSlide = 0;    // FVカード／支出推移カルーセルの現在ページ（render()での再構築後も保持する）
     let bookFormOpenId = null; // 「予約をリクエスト」の希望日時フォームを開いているログid（でお指摘2026-09-09：日時の希望を送れないと使えない）
     const bookServicesCache = {}; // provider_slug -> 公開サービス一覧（予約リクエストのメニュー選択用。でお指摘2026-09-09：メニューが選べないと意味がない）
@@ -626,9 +639,9 @@ export default function ServiceLog({ withSideNav = false }) {
       return '';
     }
 
-    // ── 冒頭のカレンダー（Muse第2弾 §11・渡邉承認 2026-11-24）──
-    // 行った日・買った日・予約日・次の目安日を、横にスクロールする日付の帯で見せる。
-    // 目安は予測ではない：薄い点線の印と「目安」の文言で、ずれても嘘にならない見せ方にする。
+    // ── 冒頭：金額とカレンダーの切り替え（渡邉指示 2026-12-03）──
+    // 最初は金額。カレンダーは紙のカレンダーと同じ月の並びで、内容がある日に印を付け、押すとポップアップで見せる。
+    // 目安は予測ではない：点線の印と「目安」の文言で、ずれても嘘にならない見せ方にする。
     const WD = ['日', '月', '火', '水', '木', '金', '土'];
     const CAL_KIND_LABEL = { booked: '予約', guide: '次の目安', overdue: '目安を過ぎています' };
     function calDateLabel(dateStr, today) {
@@ -636,15 +649,9 @@ export default function ServiceLog({ withSideNav = false }) {
       const w = WD[new Date(y, m - 1, d).getDay()];
       return `${m}月${d}日（${w}）${dateStr === today ? '・今日' : ''}`;
     }
-    function calDetailHtml(cal, date) {
-      const day = cal.days.find(x => x.date === date);
-      const events = day?.events || [];
-      const head = `<p class="lcal-detail-date">${esc(calDateLabel(date, cal.today))}</p>`;
-      if (!events.length) {
-        return head + `<p class="lcal-none">${date > cal.today ? 'この日の予約・目安はありません' : 'この日の記録はありません'}</p>`;
-      }
+    function calEventsHtml(events) {
       const order = { overdue: 0, done: 1, booked: 2, guide: 3 };
-      return head + events.slice().sort((a, b) => order[a.kind] - order[b.kind]).map(ev => {
+      return events.slice().sort((a, b) => order[a.kind] - order[b.kind]).map(ev => {
         const kindLabel = ev.kind === 'done' ? (ev.entryType === 'purchase' ? '買った' : '行った') : CAL_KIND_LABEL[ev.kind];
         let sub = '';
         if (ev.kind === 'done') sub = ev.cost ? formatYen(ev.cost) : '';
@@ -660,83 +667,125 @@ export default function ServiceLog({ withSideNav = false }) {
       }).join('');
     }
     let lastCal = null;
+    function monthSumHtml(ym, label) {
+      const m = thisMonthRecorded(logs, `${ym}-01`);
+      if (!m.count) return `${label}の記録はまだありません`;
+      return m.total ? `${label}の記録 <b>${formatYen(m.total)}</b>（${m.count}件）` : `${label}の記録 <b>${m.count}件</b>`;
+    }
+    function renderTopBar(withTitle) {
+      const tab = (id, label) => `<button type="button" class="ltop-tab" data-top-view="${id}" aria-pressed="${topView === id}">${label}</button>`;
+      return `
+        <div class="ltop">
+          ${withTitle ? '<h1 class="ltop-title">New Me Log</h1>' : ''}
+          <div class="ltop-tabs" role="group" aria-label="表示の切り替え">${tab('money', '金額')}${tab('calendar', 'カレンダー')}</div>
+        </div>`;
+    }
+    function shiftMonth(ym, n) {
+      const [y, m] = ym.split('-').map(Number);
+      return ymd(new Date(y, m - 1 + n, 1)).slice(0, 7);
+    }
     function renderCalendar() {
-      const cal = buildLogCalendar(logs);
+      const todayYm = ymd(new Date()).slice(0, 7);
+      const ym = calMonth || todayYm;
+      const [y, m] = ym.split('-').map(Number);
+      const cal = buildLogCalendar(logs, { from: `${ym}-01`, to: ymd(new Date(y, m, 0)) });
       lastCal = cal;
-      if (!calSelected || !cal.days.some(d => d.date === calSelected)) calSelected = cal.today;
-      const month = thisMonthRecorded(logs, cal.today);
-      const s = costSummary(logs);
-      const sumParts = [];
-      if (month.count) sumParts.push(`今月の記録 <b>${month.total ? formatYen(month.total) : `${month.count}件`}</b>${month.total ? `（${month.count}件）` : ''}`);
-      if (s.counted) sumParts.push(`1ヶ月あたり ${s.estimated ? '約' : ''}${formatYen(s.monthly)}`);
+      const lead = new Date(y, m - 1, 1).getDay();
+      const tail = (7 - ((lead + cal.days.length) % 7)) % 7;
+      const out = n => '<div class="lcal-cell is-out" aria-hidden="true"></div>'.repeat(n);
       const cells = cal.days.map((d, i) => {
-        const [y, m, dd] = d.date.split('-').map(Number);
-        const wd = new Date(y, m - 1, dd).getDay();
+        const wd = (lead + i) % 7;
         const kinds = ['done', 'booked', 'guide', 'overdue'].filter(k => d.events.some(e => e.kind === k));
-        const showMon = dd === 1 || i === 0;
+        const cls = ['lcal-cell', wd === 0 ? 'is-sun' : wd === 6 ? 'is-sat' : '', d.date === cal.today ? 'is-today' : ''].filter(Boolean).join(' ');
+        const inner = `<span class="lcal-num">${i + 1}</span><span class="lcal-dots">${kinds.map(k => `<span class="lcal-dot lcal-dot-${k}"></span>`).join('')}</span>`;
+        if (!kinds.length) return `<div class="${cls}">${inner}</div>`;
         const counts = kinds.map(k => `${k === 'done' ? '記録' : CAL_KIND_LABEL[k]}${d.events.filter(e => e.kind === k).length}件`).join('、');
-        const cls = ['lcal-day', d.date === cal.today ? 'is-today' : '', d.date < cal.today ? 'is-past' : '', d.date === calSelected ? 'is-selected' : ''].filter(Boolean).join(' ');
-        return `<button type="button" class="${cls}" data-cal-date="${d.date}" aria-pressed="${d.date === calSelected}" aria-label="${esc(calDateLabel(d.date, cal.today))}${counts ? ` ${counts}` : ''}">
-            ${showMon ? `<span class="lcal-mon">${m}月</span>` : ''}
-            <span class="lcal-wd${wd === 0 ? ' is-sun' : wd === 6 ? ' is-sat' : ''}">${WD[wd]}</span>
-            <span class="lcal-num">${dd}</span>
-            <span class="lcal-dots">${kinds.map(k => `<span class="lcal-dot lcal-dot-${k}"></span>`).join('')}</span>
-          </button>`;
+        return `<button type="button" class="${cls}" data-cal-date="${d.date}" aria-haspopup="dialog" aria-label="${esc(`${calDateLabel(d.date, cal.today)} ${counts}`)}">${inner}</button>`;
       }).join('');
-      const empty = !cal.counts.done && !cal.counts.guide;
       return `
         <section class="lcal" aria-label="記録のカレンダー">
-          <div class="lcal-head">
-            <h1 class="lcal-title">New Me Log</h1>
-            ${sumParts.length ? `<p class="lcal-sum">${sumParts.join(' · ')}</p>` : ''}
+          <div class="lcal-nav">
+            <button type="button" class="lcal-nav-btn" data-cal-move="-1" aria-label="前の月">‹</button>
+            <h2 class="lcal-month" aria-live="polite">${y}年${m}月${ym !== todayYm ? '<button type="button" class="lcal-today" data-cal-move="0">今月へ</button>' : ''}</h2>
+            <button type="button" class="lcal-nav-btn" data-cal-move="1" aria-label="次の月">›</button>
           </div>
-          <div class="lcal-strip" data-cal-strip>${cells}</div>
-          ${empty
-            ? '<p class="lcal-empty">「今日行った」や前回の日を記録すると、行った日と次の目安がここに並びます。</p>'
-            : `<div class="lcal-legend">
-                <span><span class="lcal-dot lcal-dot-done"></span>行った・買った</span>
-                <span><span class="lcal-dot lcal-dot-booked"></span>予約</span>
-                <span><span class="lcal-dot lcal-dot-guide"></span>次の目安（予定ではありません）</span>
-              </div>`}
-          <div class="lcal-detail" data-cal-detail aria-live="polite">${calDetailHtml(cal, calSelected)}</div>
+          <p class="lcal-sum">${monthSumHtml(ym, `${m}月`)}</p>
+          <div class="lcal-grid">
+            ${WD.map((w, i) => `<div class="lcal-wd${i === 0 ? ' is-sun' : i === 6 ? ' is-sat' : ''}">${w}</div>`).join('')}
+            ${out(lead)}${cells}${out(tail)}
+          </div>
+          <div class="lcal-legend">
+            <span><span class="lcal-dot lcal-dot-done"></span>行った・買った</span>
+            <span><span class="lcal-dot lcal-dot-booked"></span>予約</span>
+            <span><span class="lcal-dot lcal-dot-guide"></span>次の目安（予定ではありません）</span>
+            <span><span class="lcal-dot lcal-dot-overdue"></span>目安を過ぎています</span>
+          </div>
+          <p class="lcal-hint">${cal.days.some(d => d.events.length) ? '印のある日を押すと、内容が見られます。' : '「今日行った」や日付を記録すると、その日に印が付きます。'}</p>
         </section>`;
     }
-    function bindCalendar() {
-      const strip = root.querySelector('[data-cal-strip]');
-      if (!strip) return;
-      if (calScrollLeft === null) {
-        const t = strip.querySelector('.lcal-day.is-today');
-        if (t) strip.scrollLeft = Math.max(0, t.offsetLeft - strip.offsetLeft - strip.clientWidth / 3);
-      } else {
-        strip.scrollLeft = calScrollLeft;
+    function openCalPop(date, opener) {
+      const day = lastCal?.days.find(x => x.date === date);
+      if (!day?.events.length) return;
+      const ov = document.createElement('div');
+      ov.className = 'lcal-pop-overlay';
+      ov.innerHTML = `
+        <div class="lcal-pop" role="dialog" aria-modal="true" aria-label="${esc(calDateLabel(date, lastCal.today))}の内容">
+          <div class="lcal-pop-head">
+            <p class="lcal-pop-date">${esc(calDateLabel(date, lastCal.today))}</p>
+            <button type="button" class="lcal-pop-close" aria-label="閉じる">×</button>
+          </div>
+          ${calEventsHtml(day.events)}
+        </div>`;
+      const onKey = (e) => {
+        if (e.key === 'Escape') { close(); return; }
+        if (e.key !== 'Tab') return;
+        const f = ov.querySelectorAll('button');
+        const first = f[0];
+        const last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      };
+      function close(refocus = true) {
+        document.removeEventListener('keydown', onKey);
+        ov.remove();
+        if (refocus) opener?.focus();
       }
-      strip.addEventListener('scroll', () => { calScrollLeft = strip.scrollLeft; }, { passive: true });
-      strip.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-cal-date]');
-        if (!btn || !lastCal) return;
-        calSelected = btn.dataset.calDate;
-        strip.querySelectorAll('.lcal-day').forEach(b => {
-          const on = b.dataset.calDate === calSelected;
-          b.classList.toggle('is-selected', on);
-          b.setAttribute('aria-pressed', String(on));
-        });
-        const det = root.querySelector('[data-cal-detail]');
-        if (det) det.innerHTML = calDetailHtml(lastCal, calSelected);
-      });
-      root.querySelector('.lcal')?.addEventListener('click', (e) => {
+      ov.addEventListener('click', (e) => {
+        if (e.target === ov || e.target.closest('.lcal-pop-close')) { close(); return; }
         const j = e.target.closest('[data-cal-jump]');
-        if (!j) return;
-        const id = j.dataset.calJump;
-        let card = root.querySelector(`.log-card[data-id="${CSS.escape(id)}"]`);
-        if (!card && activeAxisFilter !== 'all') {
-          activeAxisFilter = 'all';
+        if (j) { close(false); jumpToCard(j.dataset.calJump); }
+      });
+      document.addEventListener('keydown', onKey);
+      document.body.appendChild(ov);
+      ov.querySelector('.lcal-pop-close').focus();
+    }
+    function jumpToCard(id) {
+      const find = () => root.querySelector(`.log-card[data-id="${CSS.escape(id)}"]`);
+      if (!find() && activeAxisFilter !== 'all') { activeAxisFilter = 'all'; render(); }
+      const card = find();
+      if (!card) return;
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      card.classList.add('is-flash');
+      setTimeout(() => card.classList.remove('is-flash'), 1600);
+    }
+    function bindTop() {
+      root.querySelectorAll('[data-top-view]').forEach(b => b.addEventListener('click', () => {
+        topView = b.dataset.topView;
+        try { localStorage.setItem('fineme:log:topview', topView); } catch {}
+        render();
+        root.querySelector(`[data-top-view="${topView}"]`)?.focus({ preventScroll: true });
+      }));
+      root.querySelector('.lcal')?.addEventListener('click', (e) => {
+        const mv = e.target.closest('[data-cal-move]');
+        if (mv) {
+          const n = Number(mv.dataset.calMove);
+          calMonth = n ? shiftMonth(calMonth || ymd(new Date()).slice(0, 7), n) : null;
           render();
-          card = root.querySelector(`.log-card[data-id="${CSS.escape(id)}"]`);
+          root.querySelector(`[data-cal-move="${n || 1}"]`)?.focus({ preventScroll: true });
+          return;
         }
-        if (!card) return;
-        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        card.classList.add('is-flash');
-        setTimeout(() => card.classList.remove('is-flash'), 1600);
+        const d = e.target.closest('[data-cal-date]');
+        if (d) openCalPop(d.dataset.calDate, d);
       });
     }
 
@@ -1427,22 +1476,23 @@ export default function ServiceLog({ withSideNav = false }) {
           <p class="lfv-carousel-hint">スワイプで「支出の推移」も見られます</p>
         </div>` : '';
 
-      // 冒頭はカレンダー（Muse第2弾 §11）。投資額カード・支出の推移は一覧の下へ移した
-      // （今月の合計はカレンダーの見出しに小さく残す）。
+      // 冒頭は金額（投資額カード・支出の推移）が既定。カレンダーに切り替えられる（渡邉指示 2026-12-03）。
+      const onCalendar = topView === 'calendar';
+      const todayYm = ymd(new Date()).slice(0, 7);
       root.innerHTML = `
-        ${renderCalendar()}
+        ${renderTopBar(onCalendar || !!card)}
+        ${onCalendar ? renderCalendar() : `${card ? fvBlock : header}<p class="ltop-sum">${monthSumHtml(todayYm, '今月')}</p>`}
         ${partnerBanner}
         <button class="log-add-btn" id="log-open-add">＋ 追加する</button>
         ${axisTabsHtml}
         ${sectionsHtml}
-        ${card ? fvBlock : ''}
         ${renderStoreRecordsSection()}
         ${card ? '' : renderTrendCard()}
         ${renderAnalysisSection()}
         ${renderNextStep()}
         ${renderGuestCta()}`;
       bindEvents();
-      bindCalendar();
+      bindTop();
 
       // render()はinnerHTMLを丸ごと作り直すため、2枚目を見ていた場合はスクロール位置を復元する
       if (card && activeFvSlide === 1) {
