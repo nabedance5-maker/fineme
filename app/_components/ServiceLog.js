@@ -9,7 +9,7 @@ import {
   ENTRY_TYPES, DEFAULT_ENTRY_TYPE, resolveEntryType,
 } from '@/lib/log-axes';
 import { buildLogCalendar, thisMonthRecorded, ymd } from '@/lib/log-calendar';
-import { listLogs, createLog, updateLog, removeLog, recordVisit, requestBooking, getAccessToken } from '@/lib/log-store';
+import { listLogs, createLog, updateLog, removeLog, recordVisit, removeVisit, requestBooking, getAccessToken } from '@/lib/log-store';
 import { TRACKS, DEFAULT_TRACK, getKnownTrackId } from '@/lib/track';
 
 // 次回日の算出は lib/log-axes.js の idealNextDate に統一した
@@ -459,6 +459,14 @@ export default function ServiceLog({ withSideNav = false }) {
       .lcal-k-overdue { border: 1px solid #a02a12; color: #8a1c0e; }
       .lcal-ev-name { font-size: 14px; font-weight: 600; color: #3a1a00; flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
       .lcal-ev-sub { display: block; font-size: 11.5px; font-weight: 400; color: #4a2608; margin-top: 2px; }
+      .lcal-ev-del { flex: 1 1 100%; text-align: right; font-size: 12.5px; }
+      .lcal-ev-del [hidden] { display: none; }
+      .lcal-del-ask { min-height: 36px; border: none; background: none; color: #7a1f10; font-size: 12px; font-family: inherit; text-decoration: underline; text-underline-offset: 3px; padding: 4px; cursor: pointer; }
+      .lcal-del-confirm { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+      .lcal-del-yes, .lcal-del-no { min-height: 40px; padding: 0 14px; border-radius: 99px; font-size: 12.5px; font-weight: 700; font-family: inherit; cursor: pointer; }
+      .lcal-del-yes { border: none; background: #8a1c0e; color: #fbefd0; }
+      .lcal-del-yes:disabled { opacity: .6; }
+      .lcal-del-no { border: 1px solid rgba(71,32,0,0.55); background: transparent; color: #3a1a00; }
       .lcal-ev-jump { min-height: 36px; font-size: 12px; font-family: inherit; background: rgba(255,246,214,0.6); border: 1px solid rgba(71,32,0,0.5); color: #3a1a00; border-radius: 99px; padding: 5px 12px; cursor: pointer; white-space: nowrap; }
       .log-card.is-flash { box-shadow: 0 0 0 2px rgba(200,164,90,0.6); transition: box-shadow .3s; }
 
@@ -657,12 +665,12 @@ export default function ServiceLog({ withSideNav = false }) {
       const w = WD[new Date(y, m - 1, d).getDay()];
       return `${m}月${d}日（${w}）${dateStr === today ? '・今日' : ''}`;
     }
-    function calEventsHtml(events) {
+    function calEventsHtml(events, date) {
       const order = { overdue: 0, done: 1, booked: 2, guide: 3 };
       return events.slice().sort((a, b) => order[a.kind] - order[b.kind]).map(ev => {
         const kindLabel = ev.kind === 'done' ? (ev.entryType === 'purchase' ? '買った' : '行った') : CAL_KIND_LABEL[ev.kind];
         let sub = '';
-        if (ev.kind === 'done') sub = ev.cost ? formatYen(ev.cost) : '';
+        if (ev.kind === 'done') sub = [ev.cost ? formatYen(ev.cost) : '', ev.times > 1 ? `この日の記録が${ev.times}件` : ''].filter(Boolean).join('・');
         else if (ev.kind === 'guide') sub = `${ev.basis}で数えた目安です`;
         else if (ev.kind === 'overdue') sub = `目安の日から${ev.overdueDays}日。${ev.basis}で数えています`;
         else if (ev.kind === 'booked') sub = '自分で入れた予約日';
@@ -671,6 +679,7 @@ export default function ServiceLog({ withSideNav = false }) {
             <span class="lcal-ev-kind lcal-k-${ev.kind}">${esc(kindLabel)}</span>
             <span class="lcal-ev-name">${esc(ev.name)}${sub ? `<span class="lcal-ev-sub">${esc(sub)}</span>` : ''}</span>
             <button type="button" class="lcal-ev-jump" data-cal-jump="${esc(String(ev.logId))}">${ev.kind === 'done' ? 'カードを見る' : '記録・予約へ'}</button>
+            ${ev.kind === 'done' ? `<div class="lcal-ev-del"><button type="button" class="lcal-del-ask" data-del-ask>${ev.times > 1 ? 'この日の記録を1件消す' : 'この記録を消す'}</button><span class="lcal-del-confirm" hidden>記録を${ev.times > 1 ? '1件' : ''}消しますか？<button type="button" class="lcal-del-yes" data-del-visit="${esc(String(ev.logId))}" data-del-date="${esc(date)}">消す</button><button type="button" class="lcal-del-no" data-del-no>やめる</button></span></div>` : ''}
           </div>`;
       }).join('');
     }
@@ -741,12 +750,35 @@ export default function ServiceLog({ withSideNav = false }) {
       const day = lastCal?.days.find(x => x.date === date);
       if (!day?.events.length) return;
       const { ov, close } = openPop(
-        `${calDateLabel(date, lastCal.today)}の内容`, calDateLabel(date, lastCal.today), calEventsHtml(day.events), opener
+        `${calDateLabel(date, lastCal.today)}の内容`, calDateLabel(date, lastCal.today), calEventsHtml(day.events, date), opener
       );
       ov.addEventListener('click', (e) => {
         const j = e.target.closest('[data-cal-jump]');
-        if (j) { close(false); jumpToCard(j.dataset.calJump); }
+        if (j) { close(false); jumpToCard(j.dataset.calJump); return; }
+        const row = e.target.closest('.lcal-ev-del');
+        if (!row) return;
+        const askBtn = row.querySelector('[data-del-ask]');
+        const confirmEl = row.querySelector('.lcal-del-confirm');
+        if (e.target.closest('[data-del-ask]')) { askBtn.hidden = true; confirmEl.hidden = false; row.querySelector('[data-del-no]').focus(); return; }
+        if (e.target.closest('[data-del-no]')) { askBtn.hidden = false; confirmEl.hidden = true; askBtn.focus(); return; }
+        const yes = e.target.closest('[data-del-visit]');
+        if (yes && !yes.disabled) removeVisitOn(yes.dataset.delVisit, yes.dataset.delDate, yes, close);
       });
+    }
+    async function removeVisitOn(id, date, btn, close) {
+      btn.disabled = true;
+      btn.textContent = '消しています…';
+      try {
+        await removeVisit(id, date);
+        await fetchLogs();
+        close(false);
+        render();
+        showToast(`${fmtJa(date)}の記録を消しました`);
+      } catch (e) {
+        btn.disabled = false;
+        btn.textContent = '消す';
+        alert(e.message);
+      }
     }
     // 羊皮紙のポップアップ（×・背景・Escで閉じる）。label・title・bodyHtml のうち bodyHtml だけは組み立て済みのHTML
     function openPop(label, title, bodyHtml, opener) {
@@ -763,7 +795,7 @@ export default function ServiceLog({ withSideNav = false }) {
       const onKey = (e) => {
         if (e.key === 'Escape') { close(); return; }
         if (e.key !== 'Tab') return;
-        const f = ov.querySelectorAll('button:not(:disabled)');
+        const f = [...ov.querySelectorAll('button:not(:disabled)')].filter(x => x.offsetParent !== null);
         const first = f[0];
         const last = f[f.length - 1];
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -1819,7 +1851,7 @@ export default function ServiceLog({ withSideNav = false }) {
         render();
         const log = logs.find(l => String(l.id) === String(id));
         const next = log ? idealNextDate(log) : null;
-        showToast(next
+        showToast(next && !log.next_visit && log.last_visit === dateStr
           ? `✓ ${fmtJa(dateStr)}の記録をつけました — 次の目安は ${fmtJa(next)}`
           : `✓ ${fmtJa(dateStr)}の記録をつけました`);
         flashCard(id);

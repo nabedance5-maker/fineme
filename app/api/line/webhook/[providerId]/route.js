@@ -3,6 +3,7 @@
 // URLに含めることで、どのチャネルシークレットで署名検証すべきかをURLから即断できるようにしている
 // （1エンドポイントで複数チャネルを受けるとdestinationだけでは検証前にチャネルを特定できないため）。
 export const dynamic = 'force-dynamic';
+import { afterRecord } from '@/lib/log-visit-state';
 import { getSupabase } from '@/lib/supabase';
 import { sendLineReply, sendLinePush } from '@/lib/line-push';
 import { verifyLineSignature } from '@/lib/line-channel';
@@ -70,7 +71,7 @@ async function recordLineVisit(logId, channelProviderId, lineUserId, visitedDate
 
   const { data: log, error: findError } = await supabase
     .from('user_service_logs')
-    .select('id, user_id, name, axis, custom_icon, frequency_weeks, frequency_months, last_visit')
+    .select('id, user_id, name, axis, custom_icon, frequency_weeks, frequency_months, last_visit, next_visit')
     .eq('id', logId)
     .single();
   if (findError || !log) return 'この記録が見つかりませんでした。';
@@ -92,9 +93,11 @@ async function recordLineVisit(logId, channelProviderId, lineUserId, visitedDate
     console.error('[line/webhook] log_visit insert error', insertError);
   }
 
+  // 古い日を後から記録しても「前回」を戻さない・先の予約日を消さない（lib/log-visit-state.js）
+  const state = afterRecord(log, visitDate, todayStr);
   const { error: updateError } = await supabase
     .from('user_service_logs')
-    .update({ last_visit: visitDate, next_visit: null, snoozed_until: null, updated_at: new Date().toISOString() })
+    .update({ last_visit: state.last_visit, next_visit: state.next_visit, ...(state.newest ? { snoozed_until: null } : {}), updated_at: new Date().toISOString() })
     .eq('id', logId)
     .eq('user_id', log.user_id);
   if (updateError) {
@@ -102,7 +105,7 @@ async function recordLineVisit(logId, channelProviderId, lineUserId, visitedDate
     return '記録に失敗しました。New Me Logから直接登録してください。';
   }
 
-  const next = idealNextDate({ ...log, last_visit: visitDate });
+  const next = state.next_visit ? null : idealNextDate({ ...log, last_visit: state.last_visit });
   return `✓ ${fmtJa(visitDate)}の記録をつけました${next ? ` — 次の目安は ${fmtJa(next)}` : ''}`;
 }
 
