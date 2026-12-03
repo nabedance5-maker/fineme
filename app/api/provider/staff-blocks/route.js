@@ -1,8 +1,10 @@
 // GET  /api/provider/staff-blocks?from=&to= → 期間内のスタッフ休憩・外出ブロック一覧
 // POST /api/provider/staff-blocks → ブロック追加
+// kind: 'block'（休憩・外出。既定）／'ask'（要問い合わせ。2026-12-03。即時予約は止め、お客様は問い合わせだけ送れる）
 // でお要望2026-09-14：「スタッフが休憩だったり外出でいない時をブロックできるように」。
 export const dynamic = 'force-dynamic';
 import { getSupabase } from '@/lib/supabase';
+import { effectiveUnit } from '@/lib/availability-engine';
 import { withAudit } from '@/lib/activity-log';
 import { activeReservationsBetween, reservationListText, hmToMinutes } from '@/lib/shift-reservation-guard';
 
@@ -11,7 +13,7 @@ const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 async function getProviderByToken(token) {
   const { data: { user }, error } = await supabase.auth.getUser(token);
   if (error || !user) return null;
-  const { data } = await supabase.from('providers').select('id').eq('email', user.email).single();
+  const { data } = await supabase.from('providers').select('id, booking_unit').eq('email', user.email).single();
   return data || null;
 }
 
@@ -54,6 +56,25 @@ async function __POST(request) {
   // 自分の店舗のスタッフだけ
   const { data: staffRow } = await supabase.from('provider_staff').select('id').eq('id', staff_id).eq('provider_id', provider.id).maybeSingle();
   if (!staffRow) return Response.json({ error: 'スタッフが見つかりません' }, { status: 400 });
+  // 要問い合わせ：ほかのお客様の対応中でも置ける（予約との重なりは見ない）。reason はお客様に見せる一言
+  if (body.kind === 'ask') {
+    const { data: staffAll } = await supabase.from('provider_staff').select('id, bookable').eq('provider_id', provider.id);
+    const unit = effectiveUnit(provider, staffAll || []);
+    if (unit !== 'staff' && unit !== 'both') return Response.json({ error: '「要問い合わせ」は、予約をスタッフで受けるお店で使えます（予約の受付設定をご確認ください）' }, { status: 400 });
+    if ((staffAll || []).find(x => x.id === staff_id)?.bookable === false) return Response.json({ error: 'このスタッフは予約を受けない設定になっています' }, { status: 400 });
+    const want = [...new Set((Array.isArray(body.service_ids) ? body.service_ids : []).filter(x => /^[0-9a-f-]{36}$/i.test(String(x))))].slice(0, 200);
+    let service_ids = [];
+    if (want.length) {
+      const { data: sv } = await supabase.from('provider_services').select('id').eq('provider_id', provider.id).in('id', want);
+      service_ids = (sv || []).map(x => x.id);
+      if (!service_ids.length) return Response.json({ error: 'メニューが見つかりません' }, { status: 400 });
+    }
+    const { data, error } = await supabase.from('provider_staff_blocks')
+      .insert({ provider_id: provider.id, staff_id, date, start_time, end_time, kind: 'ask', reason: String(reason || '').trim().slice(0, 100) || null, service_ids })
+      .select().single();
+    if (error) return Response.json({ error: error.message }, { status: 500 });
+    return Response.json(data, { status: 201 });
+  }
   // そのスタッフの予約がある時間はブロックできない（2026-11-15 渡邉要望：あり得ない状態は設定させない）
   const bs = hmToMinutes(start_time), be = hmToMinutes(end_time);
   const hit = (await activeReservationsBetween(supabase, { providerId: provider.id, from: date, to: date, staffId: staff_id }))

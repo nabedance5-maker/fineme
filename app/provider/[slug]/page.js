@@ -1897,7 +1897,7 @@ function ConsultTab({ provider, services, staff, selectedService, onServiceSelec
   useEffect(() => {
     if (!showInstantPicker || !provider?.slug) return;
     // お店が決めた「何日先まで」の範囲をまとめて取る（2026-10-27。以前は2週間分だけ取っていて、3週目以降が空だった）
-    const params = new URLSearchParams({ from: today, to: lastDay });
+    const params = new URLSearchParams({ from: today, to: lastDay, ask: '1' });
     if (selectedService?.id) params.set('service_id', selectedService.id);
     fetch(`/api/providers/${provider.slug}/availability?${params}`)
       .then(r => r.ok ? r.json() : [])
@@ -1939,9 +1939,12 @@ function ConsultTab({ provider, services, staff, selectedService, onServiceSelec
     // 指名なしタブでは同じ日時に複数スタッフの枠が重なることがあるが、◯を1つ出して
     // 押した時にその中の1件（最初に見つかったもの）へ確定する。
     const key = `${s.date}|${s.start_time}`;
-    if (!gridCellMap[key]) gridCellMap[key] = s;
+    // その場で確定できる時間（○）を、要問い合わせ（△）より優先して出す
+    if (!gridCellMap[key] || (gridCellMap[key].ask && !s.ask)) gridCellMap[key] = s;
   });
   const selectedSlotObj = (slots || []).find(s => s.id === selectedSlotId);
+  const askSelected = !!selectedSlotObj?.ask; // 要問い合わせの時間（2026-12-03）：確定せず、お店に問い合わせを送る
+  const hasAskSlots = gridFilteredSlots.some(s => s.ask);
   const WEEKDAY_JA_SLUG = ['日', '月', '火', '水', '木', '金', '土'];
   // mode==='closed'（即時予約・予約リクエストどちらも店舗側でOFF）の時だけフォーム自体を出さない。
   const canBookAnything = mode !== 'closed';
@@ -2035,7 +2038,7 @@ function ConsultTab({ provider, services, staff, selectedService, onServiceSelec
         referral_code,
         ...(useInstant
           // 2026-10-21：空き枠ではなく、選んだ日時で予約（スタッフのタブで選んでいればそのスタッフを指名、指名なしなら空いているスタッフをお店側で割り当て）
-          ? { booking_mode: 'instant', date: selectedSlotObj?.date, start_time: selectedSlotObj?.start_time, staff_id: gridStaffFilter || null }
+          ? { booking_mode: askSelected ? 'ask' : 'instant', date: selectedSlotObj?.date, start_time: selectedSlotObj?.start_time, staff_id: gridStaffFilter || null }
           : { preferred_date: formState.date, preferred_time: formState.time }),
       };
       if (effSvc && svcState(effSvc) === 'locked') { setFormError(`このメニューは${effSvc.scope_label || '対象のお客様'}だけが予約できます`); return; }
@@ -2045,7 +2048,7 @@ function ConsultTab({ provider, services, staff, selectedService, onServiceSelec
         const resData = await res.json().catch(() => ({}));
         // 予約デポジット（決済機能Phase6③）: 店舗がデポジットを設定していれば決済ページへ誘導する
         if (resData?.deposit_checkout_url) { window.location.href = resData.deposit_checkout_url; return; }
-        setLastWasInstant(useInstant); setSubmitted(true);
+        setLastWasInstant(useInstant && !askSelected); setSubmitted(true);
       }
       else { const err = await res.json(); setFormError(err.error || '送信に失敗しました'); setNeedLogin(String(err.code || '').startsWith('login_required')); setNeedMember(err.code === 'member_required'); }
     } catch { setFormError('通信エラーが発生しました'); }
@@ -2216,7 +2219,12 @@ function ConsultTab({ provider, services, staff, selectedService, onServiceSelec
           // スクショ添付）：スタッフはタブで選び、その下に日付（列）×時間（行）の表を出して
           // 空きマスだけ◯で選べるようにする。
           <div>
-            <label style={{ fontSize: 'calc(12px * var(--pv-fs))', fontWeight: '700', color: 'color-mix(in srgb, var(--pv-text) 75%, transparent)', display: 'block', marginBottom: '8px' }}>ご希望の日時 *（選ぶとその場で予約確定します）</label>
+            <label style={{ fontSize: 'calc(12px * var(--pv-fs))', fontWeight: '700', color: 'color-mix(in srgb, var(--pv-text) 75%, transparent)', display: 'block', marginBottom: '8px' }}>ご希望の日時 *{hasAskSlots ? '' : '（選ぶとその場で予約確定します）'}</label>
+            {hasAskSlots && (
+              <p style={{ margin: '0 0 10px', fontSize: 'calc(12.5px * var(--pv-fs))', lineHeight: 1.8, color: tx(80) }}>
+                <b>○</b> その場で予約が確定します　<b>△</b> お問い合わせください（お店の返事で確定します）
+              </p>
+            )}
 
             {gridHasNamedStaff && (
               <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '6px', marginBottom: '10px' }}>
@@ -2301,6 +2309,20 @@ function ConsultTab({ provider, services, staff, selectedService, onServiceSelec
                               >
                                 ○
                               </button>
+                            ) : s?.ask ? (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedSlotId(s.id)}
+                                aria-label={`${date} ${t.slice(0, 5)} お店に問い合わせ`}
+                                style={{
+                                  width: '30px', height: '30px', borderRadius: '8px', fontSize: 'calc(14px * var(--pv-fs))', fontWeight: '700', cursor: 'pointer',
+                                  border: selectedSlotId === s.id ? '1px solid var(--pv-accent)' : `1px dashed ${tx(45)}`,
+                                  background: selectedSlotId === s.id ? 'var(--pv-accent)' : 'transparent',
+                                  color: selectedSlotId === s.id ? 'var(--pv-on-accent)' : 'var(--pv-text)',
+                                }}
+                              >
+                                △
+                              </button>
                             ) : (
                               <span style={{ color: 'color-mix(in srgb, var(--pv-text) 62%, transparent)', fontSize: 'calc(14px * var(--pv-fs))' }}>×</span>
                             )}
@@ -2317,6 +2339,13 @@ function ConsultTab({ provider, services, staff, selectedService, onServiceSelec
               <p style={{ fontSize: 'calc(12.5px * var(--pv-fs))', fontWeight: '700', color: 'var(--pv-text)', margin: '10px 0 0' }}>
                 選択中：{selectedSlotObj.date}（{new Date(`${selectedSlotObj.date}T00:00:00`).toLocaleDateString('ja-JP', { weekday: 'short' })}）{selectedSlotObj.start_time?.slice(0, 5)}〜{gridStaffFilter && selectedSlotObj.staff_name ? `　担当：${selectedSlotObj.staff_name}` : gridHasNamedStaff ? '　担当：お店におまかせ' : ''}
               </p>
+            )}
+            {askSelected && (
+              <div role="status" style={{ marginTop: '10px', padding: '12px 14px', borderRadius: '10px', border: `1px dashed ${tx(35)}`, fontSize: 'calc(13px * var(--pv-fs))', lineHeight: 1.8 }}>
+                <b>この時間は、お店への確認が必要です。</b>
+                {selectedSlotObj.ask_note && <span style={{ display: 'block' }}>お店より：{selectedSlotObj.ask_note}</span>}
+                <span style={{ display: 'block', color: tx(75) }}>送っても、まだ予約は確定しません。お店から返事が届きます。ご希望の内容を下の欄に書いていただくとスムーズです。</span>
+              </div>
             )}
           </div>
         ) : (
@@ -2359,7 +2388,7 @@ function ConsultTab({ provider, services, staff, selectedService, onServiceSelec
         </div>
         {formError && <p role="alert" style={{ fontSize: 'calc(13px * var(--pv-fs))', color: 'var(--pv-text)', fontWeight: 700, margin: 0 }}>{formError}{needLogin && <> <a href={`/login?redirect=${encodeURIComponent(typeof window !== 'undefined' ? window.location.pathname + window.location.search : '/')}`} style={{ color: 'var(--pv-text)' }}>ログインする</a></>}{needMember && <> <a href={memberRegisterHref(provider)} style={{ color: 'var(--pv-text)' }}>会員登録する</a></>}</p>}
         {!(showInstantPicker && slots !== null && usableSlots.length === 0) && <button type="submit" disabled={submitting} style={{ padding: '14px', background: 'var(--pv-accent)', opacity: submitting ? 0.5 : 1, color: 'var(--pv-on-accent)', border: 'none', borderRadius: '12px', minHeight: '52px', fontSize: 'calc(16px * var(--pv-fs))', fontWeight: '700', cursor: submitting ? 'not-allowed' : 'pointer' }}>
-          {submitting ? '送信中…' : (showInstantPicker ? 'この日時で予約を確定する' : '相談リクエストを送る')}
+          {submitting ? '送信中…' : (showInstantPicker && askSelected ? 'この時間をお店に問い合わせる' : showInstantPicker ? 'この日時で予約を確定する' : '相談リクエストを送る')}
         </button>}
       </form>
       )}

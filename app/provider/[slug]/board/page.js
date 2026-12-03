@@ -42,7 +42,7 @@ export default function BookingBoardPage() {
     if (!provider?.id) return;
     const from = fmtDate(dates[0]);
     const to = fmtDate(dates[dates.length - 1]);
-    fetch(`/api/providers/${slug}/availability?from=${from}&to=${to}`)
+    fetch(`/api/providers/${slug}/availability?from=${from}&to=${to}&ask=1`)
       .then(r => r.ok ? r.json() : [])
       // 店頭の端末ではログインしないため、回数券・会員プランの方専用のメニューの枠は出さない（でお要望 2026-10-20）
       .then(rows => setSlots((rows || []).filter(s => !s.limited)));
@@ -72,7 +72,7 @@ export default function BookingBoardPage() {
   const filteredSlots = staffFilter ? slots.filter(s => s.staff_id === staffFilter) : slots;
   const times = [...new Set(filteredSlots.map(s => s.start_time))].sort();
   const cellMap = {};
-  filteredSlots.forEach(s => { const key = `${s.date}|${s.start_time}`; if (!cellMap[key]) cellMap[key] = s; });
+  filteredSlots.forEach(s => { const key = `${s.date}|${s.start_time}`; if (!cellMap[key] || (cellMap[key].ask && !s.ask)) cellMap[key] = s; });
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -174,6 +174,8 @@ export default function BookingBoardPage() {
                               >
                                 ○
                               </button>
+                            ) : s?.ask ? (
+                              <span title="スタッフにお声がけください" aria-label={`${ds} ${t.slice(0, 5)} スタッフにお声がけください`} style={{ color: '#111', fontSize: '16px' }}>△</span>
                             ) : (
                               <span style={{ color: '#d1d5db', fontSize: '16px' }}>×</span>
                             )}
@@ -184,6 +186,7 @@ export default function BookingBoardPage() {
                   ))}
                 </tbody>
               </table>
+              {filteredSlots.some(s => s.ask) && <p style={{ margin: 0, padding: '10px 12px', fontSize: '14px', color: '#111', borderTop: '1px solid #f3f4f6' }}>△ の時間は、スタッフにお声がけください</p>}
             </div>
           )}
         </>

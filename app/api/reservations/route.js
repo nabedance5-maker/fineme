@@ -15,7 +15,7 @@ import { createDepositCheckout } from '@/lib/reservation-deposit';
 import { isClosedWeekday } from '@/lib/closed-weekday';
 import { logCustomerActivity } from '@/lib/activity-log';
 import { customerEntitlements, checkService, scopeLabel, needsTicket, requiresTicket, hiddenForMember } from '@/lib/booking-eligibility';
-import { checkAndAssign } from '@/lib/availability-engine';
+import { checkAndAssign, checkAsk } from '@/lib/availability-engine';
 import { providerRecipients } from '@/lib/provider-recipients';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
@@ -87,7 +87,8 @@ export async function POST(request) {
   }
   const body = await request.json();
   // preferred_date/preferred_time/message はフロントからの名前。DB上は reserved_date/start_time/note
-  const { provider_id, preferred_date, preferred_time, message, user_id } = body;
+  const { provider_id, message, user_id } = body;
+  let { preferred_date, preferred_time } = body;
   // 予約者の名前・連絡先は、ログイン中ならFinemeの登録情報を使う（下で上書き。でお指摘 2026-10-27：
   // 同じアカウントで名前を変えて何度も予約できてしまい、体験メニューを何回も取られて困る）
   let user_name = String(body.user_name || '').trim().slice(0, 60);
@@ -97,6 +98,12 @@ export async function POST(request) {
   // booking_mode省略時は完全に従来通りの申請制コードパス（既存挙動の回帰防止）。
   const { staff_id, booking_mode, slot_id, referral_code, service_id, package_id } = body;
   const isInstant = booking_mode === 'instant';
+  // 要問い合わせの時間への問い合わせ（2026-12-03）。確定せず、予約リクエストとしてお店に届く
+  const isAsk = booking_mode === 'ask';
+  if (isAsk) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '') || !/^\d{2}:\d{2}/.test(body.start_time || '')) return Response.json({ error: '日時を選んでください' }, { status: 400 });
+    preferred_date = body.date; preferred_time = body.start_time.slice(0, 5);
+  }
 
   if (!provider_id) {
     return Response.json({ error: '必須項目が不足しています' }, { status: 400 });
@@ -249,7 +256,11 @@ export async function POST(request) {
   // 申請制（第1〜3希望→店舗が承認）は店舗ごとにON/OFFできる（でお要望2026-09-14：
   // 「即時予約と同じように、予約リクエストも受け付けるかどうか設定できるように」）。
   // 即時予約リクエストはこのフラグと無関係にそのまま処理する。
-  if (!isInstant && !hasFeature(providerFeatureRow, 'booking_request')) {
+  // 要問い合わせの時間は、お店が自分で開けた時間なので、予約リクエストの受付がオフでも送れる（下で時間を確かめる）
+  if (isAsk && !hasFeature(providerFeatureRow, 'instant_booking')) {
+    return Response.json({ error: 'この店舗は現在、オンラインの予約を受け付けていません' }, { status: 403 });
+  }
+  if (!isInstant && !isAsk && !hasFeature(providerFeatureRow, 'booking_request')) {
     return Response.json({ error: 'この店舗は現在、予約リクエストの受付を停止しています' }, { status: 403 });
   }
 
@@ -340,6 +351,7 @@ export async function POST(request) {
         .eq('provider_id', provider_id)
         .eq('staff_id', slotRow.staff_id)
         .eq('date', slotRow.date)
+        .neq('kind', 'ask') // 要問い合わせは、グループレッスンの受付は止めない
         .lt('start_time', slotRow.end_time)
         .gt('end_time', slotRow.start_time)
         .limit(1);
@@ -368,6 +380,15 @@ export async function POST(request) {
     if (!insertPayload.staff_id && slot.staff_id) insertPayload.staff_id = slot.staff_id; // 枠にスタッフが紐づいていれば継承
     if (!insertPayload.service_id && slot.service_id) insertPayload.service_id = slot.service_id; // 枠にメニューが紐づいていれば継承
   } else {
+    if (isAsk) {
+      const { data: provFull } = await supabase.from('providers').select('id, plan, enabled_features, business_hours, booking_unit, booking_interval_minutes, store_capacity, booking_cutoff_hours, booking_cutoff_mode, booking_cutoff_time').eq('id', provider_id).eq('published', true).eq('admin_hidden', false).maybeSingle();
+      if (!provFull) return Response.json({ error: 'お店が見つかりません' }, { status: 404 });
+      const chk = await checkAsk(supabase, provFull, { serviceId: service_id || null, date: preferred_date, startTime: preferred_time, staffId: staff_id || null });
+      if (!chk.ok) return Response.json({ error: chk.error }, { status: 409 });
+      insertPayload.staff_id = chk.staffId;
+      insertPayload.staff_manually_assigned = chk.autoAssigned;
+      insertPayload.note = `【要問い合わせの時間への問い合わせ】お店の返事で確定します\n${insertPayload.note}`.trim();
+    }
     insertPayload.reserved_date = preferred_date;
     insertPayload.start_time = preferred_time;
   }
@@ -395,7 +416,7 @@ export async function POST(request) {
   }
   await logCustomerActivity({
     providerId: provider_id, userId: bookingUserId, name: user_name,
-    label: isInstant ? 'お客様が即時予約で予約を確定' : 'お客様が予約をリクエスト',
+    label: isInstant ? 'お客様が即時予約で予約を確定' : isAsk ? 'お客様が要問い合わせの時間に問い合わせ' : 'お客様が予約をリクエスト',
     targetId: data.id,
     detail: { reserved_date: data.reserved_date, start_time: data.start_time, package_name: usedPackageName },
   });
@@ -456,7 +477,7 @@ export async function POST(request) {
   // LINE通知（掲載者にline_user_idがある場合）
   if (provider?.line_user_id) {
     const lineMsg = [
-      isInstant ? (className ? `【Fineme】クラス予約（${className}）` : '【Fineme】新規予約（即時確定）') : '【Fineme】新規予約リクエスト',
+      isInstant ? (className ? `【Fineme】クラス予約（${className}）` : '【Fineme】新規予約（即時確定）') : isAsk ? '【Fineme】「要問い合わせ」の時間に問い合わせが届きました' : '【Fineme】新規予約リクエスト',
       `お客様: ${user_name}`,
       `${isInstant ? '確定日時' : '希望日'}: ${whenText}`,
       `連絡先: ${user_contact}`,

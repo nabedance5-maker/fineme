@@ -44,6 +44,7 @@ async function __POST(request) {
       .eq('provider_id', provider.id)
       .eq('staff_id', staff_id)
       .eq('date', date)
+      .neq('kind', 'ask') // 要問い合わせの時間は、お店からは予約を入れられる
       .lte('start_time', time)
       .gt('end_time', time)
       .limit(1);

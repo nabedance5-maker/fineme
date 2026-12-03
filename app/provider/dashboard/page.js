@@ -215,6 +215,10 @@ const DASHBOARD_CSS = `
          帯の中に「休憩」「勤務外」のラベルも出す。 */
       .cal-grey-band { position: absolute; background: repeating-linear-gradient(135deg, rgba(107,114,128,0.28), rgba(107,114,128,0.28) 7px, rgba(107,114,128,0.42) 7px, rgba(107,114,128,0.42) 14px); pointer-events: none; z-index: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
       .cal-grey-band.is-deletable { pointer-events: auto; cursor: pointer; }
+      /* 要問い合わせ（2026-12-03）：薄い黄色の帯。帯の上は普通に押せて予約を入れられる。印（右下）を押すと内容の確認・削除 */
+      .cal-ask-band { position: absolute; background: rgba(234,179,8,0.16); border: 1px dashed #a16207; border-radius: 6px; box-sizing: border-box; pointer-events: none; z-index: 0; }
+      .cal-ask-tag-wrap { position: absolute; pointer-events: none; z-index: 2; display: flex; align-items: flex-end; justify-content: flex-end; }
+      .cal-ask-tag { pointer-events: auto; cursor: pointer; border: 1px solid #a16207; background: #fef9c3; color: #713f12; font-size: 10px; font-weight: 800; line-height: 1.4; padding: 2px 6px; border-radius: 99px; white-space: nowrap; margin: 2px; font-family: inherit; }
       .cal-grey-band-v { left: 0; right: 0; }
       .cal-grey-band-h { top: 0; bottom: 0; }
       .cal-grey-band-label { font-size: 10px; font-weight: 700; color: #4b5563; white-space: nowrap; background: rgba(255,255,255,0.55); padding: 1px 5px; border-radius: 99px; pointer-events: none; }
@@ -14200,7 +14204,7 @@ export default function ProviderDashboardPage() {
           return [{ start: RANGE_START_MIN, end: RANGE_END_MIN, kind: 'offshift' }];
         }
         staffBlocksCache.forEach(b => {
-          if (b.staff_id === staffId && b.date === dateStr) out.push({ start: timeToMinutes(b.start_time), end: timeToMinutes(b.end_time), kind: 'block', id: b.id });
+          if (b.staff_id === staffId && b.date === dateStr) out.push({ start: timeToMinutes(b.start_time), end: timeToMinutes(b.end_time), kind: b.kind === 'ask' ? 'ask' : 'block', id: b.id });
         });
         if (useShift && shiftCoveredDates.has(dateStr)) {
           const windows = (shiftWindowsByStaffDate[staffId] && shiftWindowsByStaffDate[staffId][dateStr]) || [];
@@ -14300,6 +14304,10 @@ export default function ProviderDashboardPage() {
           const pos = ((s - RANGE_START_MIN) / totalMin) * totalSize;
           const size = ((e - s) / totalMin) * totalSize;
           const isBlock = iv.kind === 'block';
+          if (iv.kind === 'ask') {
+            const pos2 = `${posKey}:${pos}px;${sizeKey}:${size}px`;
+            return `<div class="cal-ask-band cal-grey-band${extraClass}" style="${pos2}"></div><div class="cal-ask-tag-wrap cal-grey-band${extraClass}" style="${pos2}"><button type="button" class="cal-ask-tag" data-staff-block-id="${iv.id}" data-ask="1" title="押すと内容の確認・削除">要問い合わせ</button></div>`;
+          }
           const label = isBlock ? 'タップで削除：休憩・外出ブロック' : 'シフト外（勤務予定なし）';
           const shortLabel = isBlock ? '休憩・外出' : '勤務外';
           const labelHtml = size >= 24 ? `<span class="cal-grey-band-label">${esc(shortLabel)}</span>` : '';
@@ -14980,9 +14988,13 @@ export default function ProviderDashboardPage() {
       // 休憩・外出ブロックのグレー帯をタップすると削除できるように（でお要望2026-09-14）。
       function bindGreyBandHandlers(container) {
         container.querySelectorAll('[data-staff-block-id]').forEach(el => bindTapHandler(el, async () => {
-          if (!confirm('この休憩・外出ブロックを削除しますか？')) return;
+          if (el.dataset.ask) {
+            const b = staffBlocksCache.find(x => x.id === el.dataset.staffBlockId) || {};
+            const names = (b.service_ids || []).length ? ((await loadManualServices()) || []).filter(x => b.service_ids.includes(x.id)).map(x => x.name).join('、') : 'すべて';
+            if (!confirm(`要問い合わせ ${String(b.start_time || '').slice(0, 5)}〜${String(b.end_time || '').slice(0, 5)}\n問い合わせできるメニュー：${names}\nお客様への一言：${b.reason || 'なし'}\n\nこの「要問い合わせ」を削除しますか？（削除すると、予約が入っていない時間は通常どおり予約できるようになります）`)) return;
+          } else if (!confirm('この休憩・外出ブロックを削除しますか？')) return;
           const res = await fetch(`/api/provider/staff-blocks/${el.dataset.staffBlockId}`, { method: 'DELETE', headers: authHeadersCal() });
-          if (res.ok) { showToast('ブロックを削除しました'); await loadStaffBlocksAndShifts(); renderDay(); }
+          if (res.ok) { showToast(el.dataset.ask ? '「要問い合わせ」を削除しました' : 'ブロックを削除しました'); await loadStaffBlocksAndShifts(); renderDay(); }
           else showToast('削除に失敗しました');
         }));
       }
@@ -15005,6 +15017,9 @@ export default function ProviderDashboardPage() {
       const manualModeReservationBtn = document.getElementById('cal-manual-mode-reservation');
       const manualModeBlockBtn = document.getElementById('cal-manual-mode-block');
       const manualModeClassBtn = document.getElementById('cal-manual-mode-class');
+      const manualModeAskBtn = document.getElementById('cal-manual-mode-ask');
+      const manualAskFieldsEl = document.getElementById('cal-manual-ask-fields');
+      const manualAskMenusEl = document.getElementById('cal-manual-ask-menus');
 
       const manualReservationFieldsEl = document.getElementById('cal-manual-reservation-fields');
       const manualReservationFields2El = document.getElementById('cal-manual-reservation-fields-2');
@@ -15023,7 +15038,16 @@ export default function ProviderDashboardPage() {
       // （でお要望2026-09-14・2026-09-16）。
       function setManualMode(mode) {
         if (manualCtx) manualCtx.mode = mode;
-        const isBlock = mode === 'block';
+        const isAsk = mode === 'ask'; // 要問い合わせ（2026-12-03）。入力欄は休憩・外出と共通＋問い合わせできるメニュー
+        const isBlock = mode === 'block' || isAsk;
+        if (manualAskFieldsEl) manualAskFieldsEl.style.display = isAsk ? '' : 'none';
+        const reasonLabel = document.getElementById('cal-manual-block-reason-label');
+        if (reasonLabel) reasonLabel.textContent = isAsk ? 'お客様に見せる一言（任意）' : '理由（任意）';
+        if (manualBlockReasonEl) manualBlockReasonEl.placeholder = isAsk ? '例：カットのみならご案内できる場合があります' : '例：休憩／外出／早退';
+        if (manualModeAskBtn) manualModeAskBtn.className = `btn ${isAsk ? '' : 'btn-ghost'}`;
+        if (isAsk) loadManualServices().then(() => {
+          if (manualAskMenusEl && !manualAskMenusEl.childElementCount) manualAskMenusEl.innerHTML = (manualServices || []).map(x => `<label style="display:flex;gap:6px;align-items:center;font-size:13px;padding:3px 0;font-weight:400"><input type="checkbox" value="${x.id}" style="width:16px;height:16px;flex:none">${esc(x.name)}</label>`).join('');
+        });
         const isClass = mode === 'class';
         if (manualReservationFieldsEl) manualReservationFieldsEl.style.display = (isBlock || isClass) ? 'none' : '';
         if (manualReservationFields2El) manualReservationFields2El.style.display = (isBlock || isClass) ? 'none' : '';
@@ -15033,11 +15057,12 @@ export default function ProviderDashboardPage() {
         if (manualModeReservationBtn) manualModeReservationBtn.className = `btn ${mode === 'reservation' ? '' : 'btn-ghost'}`;
         if (manualModeBlockBtn) manualModeBlockBtn.className = `btn ${mode === 'block' ? '' : 'btn-ghost'}`;
         if (manualModeClassBtn) manualModeClassBtn.className = `btn ${isClass ? '' : 'btn-ghost'}`;
-        if (manualSaveBtn) manualSaveBtn.textContent = isBlock ? 'この時間をブロックする' : isClass ? 'この内容でグループレッスンを作成' : 'この内容で予約を追加';
+        if (manualSaveBtn) manualSaveBtn.textContent = isAsk ? 'この時間を要問い合わせにする' : isBlock ? 'この時間をブロックする' : isClass ? 'この内容でグループレッスンを作成' : 'この内容で予約を追加';
       }
       manualModeReservationBtn?.addEventListener('click', () => setManualMode('reservation'));
       manualModeBlockBtn?.addEventListener('click', () => setManualMode('block'));
       manualModeClassBtn?.addEventListener('click', () => setManualMode('class'));
+      manualModeAskBtn?.addEventListener('click', () => setManualMode('ask'));
 
       function roundToHalfHour(min) {
         return Math.round(min / 30) * 30;
@@ -15172,6 +15197,8 @@ export default function ProviderDashboardPage() {
         if (manualContactEl) manualContactEl.value = '';
         if (manualNoteEl) manualNoteEl.value = '';
         if (manualBlockReasonEl) manualBlockReasonEl.value = '';
+        manualAskMenusEl?.querySelectorAll('input').forEach(c => { c.checked = false; });
+        if (manualModeAskBtn) manualModeAskBtn.style.display = (colGroupKey === 'resource_id' || colGroupKey === 'class_id') ? 'none' : '';
         if (manualBlockStartEl) manualBlockStartEl.value = time;
         if (manualBlockEndEl) {
           const endMin = Math.min(RANGE_END_MIN, clamped + 30);
@@ -15341,23 +15368,24 @@ export default function ProviderDashboardPage() {
 
       manualSaveBtn?.addEventListener('click', async () => {
         if (!manualCtx) return;
-        if (manualCtx.mode === 'block') {
+        if (manualCtx.mode === 'block' || manualCtx.mode === 'ask') {
+          const askMode = manualCtx.mode === 'ask';
           const staff_id = manualStaffEl?.value || '';
           const start_time = manualBlockStartEl?.value || '';
           const end_time = manualBlockEndEl?.value || '';
-          if (!staff_id) { if (manualMsgEl) { manualMsgEl.style.color = '#ef4444'; manualMsgEl.textContent = 'ブロックするスタッフを選んでください'; } return; }
+          if (!staff_id) { if (manualMsgEl) { manualMsgEl.style.color = '#ef4444'; manualMsgEl.textContent = 'スタッフを選んでください'; } return; }
           if (!start_time || !end_time || start_time >= end_time) { if (manualMsgEl) { manualMsgEl.style.color = '#ef4444'; manualMsgEl.textContent = '開始・終了時刻を正しく入力してください'; } return; }
           manualSaveBtn.disabled = true;
           if (manualMsgEl) { manualMsgEl.style.color = ''; manualMsgEl.textContent = '保存中…'; }
           const res = await fetch('/api/provider/staff-blocks', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...authHeadersCal() },
-            body: JSON.stringify({ staff_id, date: manualCtx.date, start_time, end_time, reason: manualBlockReasonEl?.value.trim() || null }),
+            body: JSON.stringify({ staff_id, date: manualCtx.date, start_time, end_time, reason: manualBlockReasonEl?.value.trim() || null, ...(askMode ? { kind: 'ask', service_ids: [...(manualAskMenusEl?.querySelectorAll('input:checked') || [])].map(c => c.value) } : {}) }),
           });
           manualSaveBtn.disabled = false;
           if (!res.ok) { const e = await res.json().catch(() => ({})); if (manualMsgEl) { manualMsgEl.style.color = '#ef4444'; manualMsgEl.textContent = e.error || '保存に失敗しました'; } return; }
           if (manualModalEl) manualModalEl.style.display = 'none';
-          showToast('ブロックを追加しました');
+          showToast(askMode ? '要問い合わせにしました。お客様の予約画面に △ で出ます' : 'ブロックを追加しました');
           await loadStaffBlocksAndShifts();
           renderDay();
           return;
@@ -18382,6 +18410,7 @@ export default function ProviderDashboardPage() {
             <div style={{ display: 'flex', gap: '6px', marginBottom: '14px', flexWrap: 'wrap' }}>
               <button type="button" className="btn" id="cal-manual-mode-reservation" style={{ fontSize: '12.5px', padding: '7px 12px', flex: 1 }}>予約を追加</button>
               <button type="button" className="btn btn-ghost" id="cal-manual-mode-block" style={{ fontSize: '12.5px', padding: '7px 12px', flex: 1 }}>休憩・外出をブロック</button>
+              <button type="button" className="btn btn-ghost" id="cal-manual-mode-ask" style={{ fontSize: '12.5px', padding: '7px 12px', flex: 1 }}>要問い合わせにする</button>
               <button type="button" className="btn btn-ghost" id="cal-manual-mode-class" style={{ fontSize: '12.5px', padding: '7px 12px', flex: 1 }}>グループレッスンを作成</button>
 
             </div>
@@ -18444,8 +18473,16 @@ export default function ProviderDashboardPage() {
                 <div className="form-field" style={{ flex: '1 1 120px' }}><label>終了</label><input type="time" id="cal-manual-block-end" /></div>
               </div>
               <div className="form-field" id="cal-manual-block-reason-field">
-                <label>理由（任意）</label>
-                <input type="text" id="cal-manual-block-reason" placeholder="例：休憩／外出／早退" />
+                <label id="cal-manual-block-reason-label">理由（任意）</label>
+                <input type="text" maxLength={100} id="cal-manual-block-reason" placeholder="例：休憩／外出／早退" />
+              </div>
+              {/* 要問い合わせ（2026-12-03 渡邉要望）：いきなり予約は入らないが、お客様が聞いてみることはできる時間 */}
+              <div id="cal-manual-ask-fields" style={{ display: 'none' }}>
+                <p style={{ fontSize: '12px', margin: '0 0 8px', lineHeight: 1.7, color: '#1a1410' }}>お客様の予約画面に「△ お問い合わせください」と出ます。その場では確定せず、問い合わせが予約リクエストとして届くので、承認・別の日時の提案・お断りを選べます。ほかのお客様の対応中の時間にも置けます。お店からの予約は通常どおり入れられます。</p>
+                <div className="form-field">
+                  <label>問い合わせできるメニュー（選ばなければすべて）</label>
+                  <div id="cal-manual-ask-menus" style={{ maxHeight: '140px', overflowY: 'auto', border: '1px solid rgba(26,20,16,0.15)', borderRadius: '8px', padding: '6px 10px' }}></div>
+                </div>
               </div>
             </div>
 
