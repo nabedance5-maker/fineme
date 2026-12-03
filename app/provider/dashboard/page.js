@@ -374,7 +374,7 @@ const DASHBOARD_CSS = `
       .svm-book label { display: grid; gap: 3px; font-size: 11px; font-weight: 700; }
       .svm-book input, .svm-book select { padding: 8px; min-height: 40px; font-size: 16px; border: 1px solid rgba(26,20,16,0.18); border-radius: 6px; background: #fff; color: #1a1410; max-width: 100%; box-sizing: border-box; }
       .svm-book label { min-width: 0; max-width: 100%; }
-      .svm-book .svm-half { flex: 1 1 120px; }
+      .svm-book .svm-half { flex: 1 1 150px; }
       .svm-book .svm-half input { width: 100%; }
       .svm-book .svm-wide select { text-overflow: ellipsis; }
       .svm-book .svm-wide { flex: 1 1 100%; }
