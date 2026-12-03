@@ -4,7 +4,7 @@ import { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { JAPAN_CITIES, PREFECTURES } from '@/app/_data/japan-cities';
 import { TRACKS, setTrackExplicit, saveTrackToServer } from '@/lib/track';
-import { VOICES, NOTIFY_LEVELS, defaultVoiceFor, DEFAULT_NOTIFY_LEVEL } from '@/lib/log-voice';
+import { NOTIFY_LEVELS, DEFAULT_NOTIFY_LEVEL } from '@/lib/log-voice';
 import { BUDGET_LABELS } from '@/lib/log-axes';
 import MypageSideNav from '../_components/MypageSideNav';
 
@@ -52,7 +52,6 @@ export default function MypageProfilePage() {
   const [saving, setSaving] = useState(false);
   const [lineMsg, setLineMsg] = useState('');
   const [lineTesting, setLineTesting] = useState(false);
-  const [logVoice, setLogVoice] = useState(null);     // null = トラックの既定
   const [logLevel, setLogLevel] = useState(DEFAULT_NOTIFY_LEVEL);
   const [logBudget, setLogBudget] = useState(null); // 月の予算（任意）。null＝決めていない
   const [budgetMsg, setBudgetMsg] = useState('');
@@ -145,13 +144,12 @@ export default function MypageProfilePage() {
     if (!accessToken) return;
     fetch('/api/me/log-prefs', { headers: { Authorization: `Bearer ${accessToken}` } })
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) { setLogVoice(d.voice ?? null); setLogLevel(d.level || DEFAULT_NOTIFY_LEVEL); setLogBudget(d.budget || null); } })
+      .then(d => { if (d) { setLogLevel(d.level || DEFAULT_NOTIFY_LEVEL); setLogBudget(d.budget || null); } })
       .catch(() => {});
   }, [accessToken]);
 
   async function saveLogPrefs(next) {
-    const body = { voice: next.voice !== undefined ? next.voice : logVoice, level: next.level || logLevel };
-    if (next.voice !== undefined) setLogVoice(next.voice);
+    const body = { level: next.level || logLevel };
     if (next.level) setLogLevel(next.level);
     try {
       await fetch('/api/me/log-prefs', {
@@ -621,43 +619,12 @@ export default function MypageProfilePage() {
                 {budgetMsg && <p role="status" style={{ fontSize: '11px', color: 'rgba(232,228,220,0.55)', margin: '10px 0 0' }}>{budgetMsg}</p>}
               </div>
 
-              {/* New Me Log の通知設定（声・頻度） */}
+              {/* New Me Log の通知設定（頻度） */}
               <div style={{ borderTop: '1px solid rgba(232,228,220,0.15)', paddingTop: '20px', marginTop: '4px' }}>
                 <p style={{ fontSize: '13px', fontWeight: 700, color: 'rgba(232,228,220,0.75)', margin: '0 0 6px' }}>New Me Log の通知</p>
                 <p style={{ fontSize: '12px', color: 'rgba(232,228,220,0.55)', margin: '0 0 14px' }}>
-                  知らせ方と回数を選べます。いつでも変えられます。
+                  お知らせの回数を選べます。いつでも変えられます。
                 </p>
-
-                {/* 声のテイスト */}
-                <p style={{ fontSize: '11px', fontWeight: 700, color: 'rgba(232,228,220,0.5)', margin: '0 0 8px' }}>知らせ方</p>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '18px' }}>
-                  {Object.values(VOICES).map(v => {
-                    const effective = logVoice || defaultVoiceFor(trackId);
-                    const isActive = effective === v.id;
-                    return (
-                      <button
-                        key={v.id}
-                        type="button"
-                        onClick={() => saveLogPrefs({ voice: v.id })}
-                        style={{
-                          textAlign: 'left', cursor: 'pointer', padding: '12px 14px', borderRadius: '11px', fontFamily: 'inherit',
-                          background: isActive ? 'rgba(200,164,90,0.1)' : 'rgba(255,255,255,0.03)',
-                          border: `1.5px solid rgba(201,168,76,${isActive ? 0.5 : 0.15})`,
-                        }}
-                      >
-                        <span style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '3px' }}>
-                          <span style={{ width: '12px', height: '12px', borderRadius: '50%', flexShrink: 0, border: '1.5px solid rgba(236,232,223,0.385)', background: isActive ? '#c8a45a' : 'transparent' }} />
-                          <span style={{ fontSize: '13px', fontWeight: 800, color: 'rgba(232,228,220,0.9)' }}>{v.label}</span>
-                          {!logVoice && isActive && (
-                            <span style={{ fontSize: '10px', color: 'rgba(232,228,220,0.35)' }}>（既定）</span>
-                          )}
-                        </span>
-                        <span style={{ display: 'block', fontSize: '11px', color: 'rgba(232,228,220,0.45)', paddingLeft: '20px', marginBottom: '4px' }}>{v.description}</span>
-                        <span style={{ display: 'block', fontSize: '12px', color: 'rgba(200,164,90,0.75)', paddingLeft: '20px' }}>{v.sample}</span>
-                      </button>
-                    );
-                  })}
-                </div>
 
                 {/* 頻度 */}
                 <p style={{ fontSize: '11px', fontWeight: 700, color: 'rgba(232,228,220,0.5)', margin: '0 0 8px' }}>回数</p>

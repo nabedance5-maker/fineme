@@ -43,11 +43,11 @@ export async function POST(request) {
   const user = await getUser(request);
   if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-  // 声・トラックも取る（未適用環境では line_user_id だけに落とす）
+  // トラックも取る（未適用環境では line_user_id だけに落とす）
   let profile = null;
   const full = await supabase
     .from('profiles')
-    .select('line_user_id, log_voice, track')
+    .select('line_user_id, track')
     .eq('id', user.id)
     .maybeSingle();
   if (!full.error) {
@@ -134,12 +134,12 @@ export async function POST(request) {
   }
 
   const text = (booking.length || reminder.length)
-    ? buildLogMessage(booking, reminder, resolveAxis, { voiceId: profile.log_voice, trackId: profile.track, monthlyNudge })
+    ? buildLogMessage(booking, reminder, resolveAxis, { trackId: profile.track, monthlyNudge })
     : [
-        'お頭、通信の試験でさぁ📡',
+        'New Me Log の通知テストです。',
         '',
-        'この文が届いてりゃ、見張り番の準備は万端。',
-        'New Me Log に登録しておけば、そろそろの時期にこうして報せまさぁ。',
+        'このメッセージが届いていれば、通知の設定は完了しています。',
+        'New Me Log に登録しておくと、そろそろの時期にこのようにお知らせします。',
         '',
         '▸ https://www.fineme.me/mypage/log',
       ].join('\n');

@@ -11,7 +11,7 @@ import { buildLogMessage, getNotifyLevel } from '@/lib/log-voice';
 import { buildLogColumns } from '@/lib/log-rebook';
 import { hasFeature } from '@/lib/feature-flags';
 
-// 店舗の公式LINEチャネルから送る分は、Fineme独自の航海クルー口調ではなく
+// 店舗の公式LINEチャネルから送る分は、Fineme公式の文面（lib/log-voice.js）ではなく
 // 店舗からの通知として自然な、簡潔な文面にする（フェーズ2・店舗別LINE連携）。
 function buildStoreLogMessage(booking, reminder, resolveAxisFn) {
   const lines = [];
@@ -115,12 +115,12 @@ export async function GET(request) {
   const userIds = Object.keys(logsByUser);
   if (!userIds.length) return Response.json({ sent: 0, date: todayStr });
 
-  // 通知設定（声・頻度）と配信先をまとめて取る。
+  // 通知設定（頻度）と配信先をまとめて取る。
   // supabase-log-prefs.sql / profiles-track 未適用でも動くよう段階的に落とす。
   let profiles = [];
   const full = await db
     .from('profiles')
-    .select('id, line_user_id, log_voice, log_notify_level, track')
+    .select('id, line_user_id, log_notify_level, track')
     .in('id', userIds);
   if (!full.error) {
     profiles = full.data || [];
@@ -347,11 +347,10 @@ export async function GET(request) {
       if (res.ok) { sent++; notifiedIds.push(...logs.map(l => l.id)); }
     }
 
-    // Fineme公式LINEへの送信（既存の航海クルー口調・従来通り1通にまとめる）
+    // Fineme公式LINEへの送信（文面は lib/log-voice.js・1通にまとめる）
     if (fallbackLogs.length && profile?.line_user_id) {
       const { booking, reminder } = toBookingReminder(fallbackLogs);
       const text = buildLogMessage(booking, reminder, resolveAxis, {
-        voiceId: profile.log_voice,
         trackId: profile.track,
         monthlyNudge: monthlyNudgeFor(userId, logsByUser[userId]),
       });
