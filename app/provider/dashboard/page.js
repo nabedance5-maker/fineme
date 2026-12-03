@@ -372,7 +372,15 @@ const DASHBOARD_CSS = `
       .svm-book { display: none; gap: 8px; flex-wrap: wrap; align-items: flex-end; padding: 10px; border-radius: 10px; background: var(--color-bg); }
       .svm-book.open { display: flex; }
       .svm-book label { display: grid; gap: 3px; font-size: 11px; font-weight: 700; }
-      .svm-book input { padding: 6px 8px; font-size: 13px; border: 1px solid rgba(26,20,16,0.18); border-radius: 6px; }
+      .svm-book input, .svm-book select { padding: 8px; min-height: 40px; font-size: 16px; border: 1px solid rgba(26,20,16,0.18); border-radius: 6px; background: #fff; color: #1a1410; max-width: 100%; box-sizing: border-box; }
+      .svm-book label { min-width: 0; max-width: 100%; }
+      .svm-book .svm-half { flex: 1 1 120px; }
+      .svm-book .svm-half input { width: 100%; }
+      .svm-book .svm-wide select { text-overflow: ellipsis; }
+      .svm-book .svm-wide { flex: 1 1 100%; }
+      .svm-book .svm-wide select { width: 100%; }
+      .svm-book-note { flex: 1 1 100%; margin: 0; font-size: 12px; color: #1a1410; }
+      .svm-book-note:empty { display: none; }
       .svm-tag-ai { font-size: 10px; font-weight: 800; color: #8a6a17; margin-left: 6px; letter-spacing: .04em; }
       .svm-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
       .svm-metric { border: 1px solid rgba(26,20,16,0.1); border-radius: 12px; padding: 12px 14px; }
@@ -17571,6 +17579,20 @@ export default function ProviderDashboardPage() {
         return `${days}日`;
       }
 
+      const toMinSm = t => { const [h, m] = String(t || '').split(':').map(Number); return h * 60 + (m || 0); };
+      const plusMinSm = (t, n) => { const x = Math.min(24 * 60 - 1, toMinSm(t) + n); return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
+      // 次回予約の欄で使うメニュー・スタッフ（欄を初めて開いた時に読む。2026-12-03）
+      let bookOptSm = null;
+      function loadBookOptions() {
+        if (!bookOptSm) {
+          const get = async u => { const r = await fetch(u, { headers: authSm() }); if (!r.ok) throw new Error(u); return r.json(); };
+          bookOptSm = Promise.all([get('/api/provider/services'), get('/api/provider/staff')])
+            .then(([services, staff]) => ({ services: services || [], staff: (staff || []).filter(s => s.bookable !== false) }))
+            .catch(e => { bookOptSm = null; throw e; });
+        }
+        return bookOptSm;
+      }
+
       function memoHtml(it) {
         const chips = [];
         chips.push(it.isFirst ? '<span class="svm-chip first">初来店</span>' : `<span class="svm-chip">${it.visitCount + 1}回目</span>`);
@@ -17633,9 +17655,13 @@ export default function ProviderDashboardPage() {
                   ${it.user_id ? '<button type="button" class="btn btn-ghost" data-svm-line style="font-size:12px;padding:6px 14px">LINEで次回の目安を送る</button>' : ''}
                 </div>
                 <div class="svm-book" data-svm-book>
-                  <label>日付<input type="date" data-svm-book-date value="${bookDate}" /></label>
-                  <label>時間<input type="time" data-svm-book-time value="${escSm(it.time || '10:00')}" step="900" /></label>
-                  <span class="muted" style="font-size:12px;align-self:center">${it.staff_name ? `担当 ${escSm(it.staff_name)}` : '指名なし'}</span>
+                  <label class="svm-wide">日付<input type="date" data-svm-book-date value="${bookDate}" /></label>
+                  <label class="svm-half">始まり<input type="time" data-svm-book-time value="${escSm(it.time || '10:00')}" step="300" /></label>
+                  <label class="svm-half">終わり<input type="time" data-svm-book-end value="${plusMinSm(it.time || '10:00', it.minutes || 60)}" step="300" /></label>
+                  <label class="svm-wide">メニュー<select data-svm-book-service><option value="">選ばない</option></select></label>
+                  <label class="svm-wide" data-svm-book-ticket-field style="display:none">使うチケット<select data-svm-book-ticket></select></label>
+                  <label class="svm-wide">担当<select data-svm-book-staff><option value="">指名なし</option>${it.staff_id ? `<option value="${escSm(it.staff_id)}" selected>${escSm(it.staff_name || '今日の担当')}</option>` : ''}</select></label>
+                  <p class="svm-book-note" data-svm-book-note></p>
                   <button type="button" class="btn" data-svm-book-save style="font-size:12px;padding:6px 14px">この日時で予約する</button>
                   <span data-svm-book-msg class="muted" style="font-size:12px"></span>
                 </div>` : ''}
@@ -17647,22 +17673,84 @@ export default function ProviderDashboardPage() {
         const card = container.querySelector(`[data-svm-id="${it.reservation_id}"]`);
         if (!card) return;
         const book = card.querySelector('[data-svm-book]');
-        card.querySelector('[data-svm-book-toggle]')?.addEventListener('click', () => book?.classList.toggle('open'));
+        // 次回予約の欄：今日と同じメニュー・長さ・担当を最初から入れておき、どれも変えられる
+        // （2026-12-03 渡邉報告：長さが必ず1時間になり、メニューも入らなかった）
+        const q = s => card.querySelector(s);
+        const startEl = q('[data-svm-book-time]'), endEl = q('[data-svm-book-end]'), svcEl = q('[data-svm-book-service]');
+        const ticketField = q('[data-svm-book-ticket-field]'), ticketEl = q('[data-svm-book-ticket]'), staffEl = q('[data-svm-book-staff]'), noteEl = q('[data-svm-book-note]');
+        let bookServices = [], minutes = it.minutes || 60, ticketSeq = 0, bookReady = false;
+        const curSvc = () => bookServices.find(x => x.id === svcEl?.value);
+        const setEnd = () => { if (startEl?.value) endEl.value = plusMinSm(startEl.value, minutes); };
+        startEl?.addEventListener('change', setEnd);
+        endEl?.addEventListener('change', () => { const d = toMinSm(endEl.value) - toMinSm(startEl.value); if (d > 0) minutes = d; });
+        async function refreshTickets() {
+          const seq = ++ticketSeq;
+          const svc = curSvc();
+          const need = !!svc && (svc.ticket_ids || []).length > 0;
+          ticketField.style.display = need ? '' : 'none';
+          ticketEl.innerHTML = '';
+          noteEl.textContent = '';
+          if (!need) return;
+          const cost = svc.ticket_cost || 1;
+          const single = svc.ticket_only ? '' : `<option value="">チケットを使わない（単発${Number(svc.price) > 0 ? ` ¥${Number(svc.price).toLocaleString()}` : ''}）</option>`;
+          ticketEl.innerHTML = single;
+          let usable = [];
+          if (it.user_id) {
+            noteEl.textContent = 'チケットを確認中…';
+            const r = await fetch(`/api/provider/customer-tickets?user_id=${encodeURIComponent(it.user_id)}`, { headers: authSm() }).catch(() => null);
+            if (seq !== ticketSeq) return;
+            const d = r?.ok ? await r.json() : null;
+            usable = (d?.tickets || []).filter(t => svc.ticket_ids.includes(t.ticket_id) && (t.unlimited || t.remaining >= cost));
+          }
+          ticketEl.innerHTML = usable.map(t => `<option value="${escSm(t.id)}">チケットを使う：${escSm(t.name)}（${t.unlimited ? '使い放題' : `残り${Number(t.remaining)}枚`}${t.expires_at ? `・${escSm(t.expires_at.slice(0, 10))}まで` : ''}）</option>`).join('') + single;
+          ticketField.style.display = ticketEl.options.length ? '' : 'none';
+          noteEl.textContent = usable.length ? `1回で${cost}枚使います（予約した時点で使い、来店前にキャンセルすると戻ります）`
+            : svc.ticket_only ? 'このメニューはチケット専用ですが、使えるチケットをお持ちではありません。別のメニューにするか、「選ばない」にしてください' : 'このメニューに使えるチケットはお持ちではありません（単発の予約になります）';
+        }
+        svcEl?.addEventListener('change', () => { const s = curSvc(); if (s?.duration_minutes) minutes = s.duration_minutes; setEnd(); refreshTickets(); });
+        async function prepareBook() {
+          if (bookReady) return;
+          bookReady = true;
+          const saveBtn = q('[data-svm-book-save]');
+          saveBtn.disabled = true;
+          noteEl.textContent = 'メニューを読み込み中…';
+          try {
+            const opt = await loadBookOptions();
+            bookServices = opt.services;
+            svcEl.innerHTML = '<option value="">選ばない</option>' + bookServices.map(x => `<option value="${escSm(x.id)}">${escSm(x.name)}${x.is_trial ? '［体験］' : ''}${x.duration_minutes ? `（${Number(x.duration_minutes)}分）` : ''}</option>`).join('');
+            // 体験メニューは次回には引き継がない
+            const same = bookServices.find(x => x.id === it.service_id && !x.is_trial);
+            if (same) svcEl.value = same.id;
+            staffEl.innerHTML = '<option value="">指名なし</option>' + opt.staff.map(s => `<option value="${escSm(s.id)}"${s.id === it.staff_id ? ' selected' : ''}>${escSm(s.name)}</option>`).join('');
+            await refreshTickets();
+          } catch {
+            bookReady = false;
+            noteEl.textContent = 'メニューを読み込めませんでした。メニューなしで予約するか、閉じて開き直してください';
+          }
+          saveBtn.disabled = false;
+        }
+        card.querySelector('[data-svm-book-toggle]')?.addEventListener('click', () => { if (book?.classList.toggle('open')) prepareBook(); });
         card.querySelector('[data-svm-book-save]')?.addEventListener('click', async (e) => {
           const btn = e.currentTarget;
           const msg = card.querySelector('[data-svm-book-msg]');
           const date = card.querySelector('[data-svm-book-date]')?.value;
           const time = card.querySelector('[data-svm-book-time]')?.value;
-          if (!date || !time) { msg.textContent = '日付と時間を入れてください'; return; }
+          const end = endEl?.value;
+          msg.style.color = '';
+          if (!date || !time || !end) { msg.textContent = '日付と時間を入れてください'; return; }
+          if (end <= time) { msg.style.color = '#ef4444'; msg.textContent = '終わりの時刻を、始まりより後にしてください'; return; }
           btn.disabled = true; msg.textContent = '予約中…';
           const res = await fetch('/api/provider/reservations/manual', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...authSm() },
-            body: JSON.stringify({ date, time, user_name: it.customer_name, user_contact: it.user_contact, staff_id: it.staff_id, user_id: it.user_id, note: '会計時に次回予約' }),
+            body: JSON.stringify({
+              date, time, end_time: end, user_name: it.customer_name, user_contact: it.user_contact, user_id: it.user_id, note: '会計時に次回予約',
+              staff_id: staffEl?.value || null, service_id: svcEl?.value || null, package_id: ticketEl?.value || null,
+            }),
           });
           btn.disabled = false;
           if (!res.ok) { const er = await res.json().catch(() => ({})); msg.style.color = '#ef4444'; msg.textContent = er.error || '予約できませんでした'; return; }
-          showToast(`${it.customer_name}様の次回予約を${md(date)} ${time}に入れました`);
+          showToast(`${it.customer_name}様の次回予約を${md(date)} ${time}〜${end}に入れました`);
           window.__calReloadWeek?.();
           onBooked?.();
         });
@@ -17706,7 +17794,7 @@ export default function ProviderDashboardPage() {
             if (r2.ok) {
               const d2 = await r2.json();
               const got = d2.items?.[0];
-              if (got?.ai && container.isConnected) { it.ai = got.ai; draw(); }
+              if (got?.ai && container.isConnected) { it.ai = got.ai; if (!container.querySelector('.svm-book.open')) draw(); } // 次回予約の入力中は描き直さない
             }
           }
         } catch { container.innerHTML = ''; }

@@ -69,8 +69,9 @@ async function __POST(request) {
     if (!ticketPkg) return Response.json({ error: '選んだチケットはこのメニューに使えません' }, { status: 400 });
   }
 
-  // 終わりの時刻：メニューを選んだらメニューの長さ、選ばない時は入れた終了時刻（無ければ60分）。2026-11-10
-  const endTime = svc?.duration_minutes ? addMinutes(time, svc.duration_minutes) : (/^\d{2}:\d{2}$/.test(String(end_time || '')) ? end_time : addMinutes(time, 60));
+  // 終わりの時刻：入れた終了時刻があればそれ、無ければメニューの長さ（メニューも無ければ60分）。2026-11-10
+  // 予約カレンダーの追加画面はメニューを選ぶと終了時刻を送らない。接客の引き出しの次回予約は、メニューを選んでも長さを変えられる（2026-12-03）
+  const endTime = /^\d{2}:\d{2}$/.test(String(end_time || '')) ? end_time : addMinutes(time, svc?.duration_minutes || 60);
   // シフト・他の予約・部屋・同じお客様の重なりを確かめ、必要なら空いている担当・部屋を割り当てる（2026-11-10 渡邉報告）
   const chk = await checkStoreBooking(supabase, provider, { date, startTime: time, endTime, staffId: staff_id || null, resourceId: resource_id || null, serviceId: svc?.id || null, userId: user_id || null, userName: user_name, userContact: user_contact });
   if (!chk.ok) return Response.json({ error: chk.error }, { status: 409 });
