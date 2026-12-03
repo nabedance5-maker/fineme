@@ -1,0 +1,73 @@
+/* AI導入支援LP（/ai-support）。色・書体は join.css（.pj）のトークンを使う。余白は8の倍数で揃え、
+   カードの塗り・影は使わず罫線で区切る。本文の左端はすべて .pj-container に揃える */
+.ai .pj-container { max-width: 960px; padding: 0 24px; }
+.ai-hero { padding: 64px 0 72px; }
+.ai-sec { padding: 72px 0; }
+.ai-hero + .ai-sec { border-top: 1px solid var(--line); }
+.ai-paper { background: var(--paper); color: var(--paper-ink); }
+
+.ai-h1 { font-family: var(--serif); font-weight: 800; font-size: clamp(26px, 4.6vw, 44px); line-height: 1.5; letter-spacing: .01em; max-width: 880px; }
+.ai-h2 { font-family: var(--serif); font-weight: 700; font-size: clamp(24px, 3.6vw, 34px); line-height: 1.5; }
+.ai-label { font-size: 14px; font-weight: 700; line-height: 24px; margin-bottom: 8px !important; color: var(--paper-dim); }
+.ai h3 { font-family: var(--serif); font-weight: 700; font-size: 20px; line-height: 32px; }
+
+.ai-body { max-width: 680px; display: grid; gap: 16px; margin-top: 32px; }
+.ai-body p { font-size: 16px; line-height: 1.9; }
+.ai-note { font-size: 14px !important; line-height: 24px !important; color: var(--dim); }
+.ai-paper .ai-note { color: var(--paper-dim); }
+
+.ai-icon { width: 24px; height: 24px; flex: 0 0 24px; }
+.ai-cta { min-height: 56px; padding: 16px 32px; font-size: 16px; margin-top: 32px; }
+.ai-cta::after { animation: none; }
+.ai-cta .ai-icon { width: 20px; height: 20px; flex-basis: 20px; }
+.ai-cta:focus-visible { outline: 2px solid var(--text); outline-offset: 4px; }
+
+.ai-proof { margin-top: 32px !important; border-top: 1px solid var(--paper-line); }
+.ai-proof li { display: flex; gap: 16px; padding: 24px 0; border-bottom: 1px solid var(--paper-line); }
+.ai-proof .ai-icon { color: #8a6a17; }
+.ai-proof b { font-size: 16px; line-height: 24px; }
+.ai-proof p { font-size: 16px; line-height: 28px; color: var(--paper-dim); }
+
+.ai-menu { display: grid; grid-template-columns: 320px 1fr; gap: 48px; padding: 40px 0; border-top: 1px solid var(--line); }
+.ai-menu:first-of-type { margin-top: 40px; }
+.ai-menu:last-child { border-bottom: 1px solid var(--line); }
+.ai-price { margin-top: 8px !important; font-size: 14px; line-height: 24px; color: var(--dim); }
+.ai-price span { display: block; font-size: 24px; line-height: 40px; font-weight: 700; color: var(--brass-hi); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ai-menu-body { display: grid; gap: 16px; align-content: start; }
+.ai-menu-body p, .ai-dots li { font-size: 16px; line-height: 28px; }
+.ai-dots { display: grid; gap: 8px; }
+.ai-dots li { position: relative; padding-left: 16px; }
+.ai-dots li::before { content: ''; position: absolute; left: 0; top: 12px; width: 4px; height: 4px; border-radius: 50%; background: var(--brass); }
+.ai-dots ul { display: grid; gap: 8px; margin-top: 8px; }
+
+.ai-steps { margin-top: 32px !important; border-top: 1px solid var(--paper-line); }
+.ai-steps li { display: flex; gap: 24px; padding: 24px 0; border-bottom: 1px solid var(--paper-line); }
+.ai-step-n { flex: 0 0 32px; font-family: var(--serif); font-size: 24px; line-height: 32px; font-weight: 700; color: #8a6a17; }
+.ai-steps p { margin-top: 8px; font-size: 16px; line-height: 28px; color: var(--paper-dim); }
+
+.ai-fit { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; margin-top: 40px; }
+.ai-fit ul { display: grid; gap: 16px; margin-top: 16px; padding-top: 24px; border-top: 1px solid var(--line-2); }
+.ai-fit li { display: flex; gap: 16px; }
+.ai-fit li p { font-size: 16px; line-height: 28px; }
+.ai-fit .ai-icon { color: var(--brass-hi); margin-top: 2px; }
+.ai-fit .ai-unfit .ai-icon { color: rgba(243,239,230,.6); }
+
+.ai-faq { margin-top: 32px !important; border-top: 1px solid var(--paper-line); }
+.ai-faq > div { padding: 24px 0; border-bottom: 1px solid var(--paper-line); }
+.ai-faq dt { font-size: 16px; font-weight: 700; line-height: 28px; }
+.ai-faq dd { margin-top: 8px; font-size: 16px; line-height: 1.9; color: var(--paper-dim); max-width: 760px; }
+
+.ai-final-lead { margin-top: 24px !important; font-size: 16px; line-height: 28px; }
+.ai-final .ai-note { margin-top: 16px !important; }
+.ai-provider { margin-top: 48px !important; padding-top: 24px !important; border-top: 1px solid var(--line); display: grid; gap: 8px; font-size: 14px; line-height: 24px; color: var(--dim); }
+
+@media (max-width: 760px) {
+  .ai .pj-container { padding: 0 16px; }
+  .ai-hero { padding: 40px 0 56px; }
+  .ai-sec { padding: 56px 0; }
+  .ai-h1 { font-size: 24px; }
+  .ai-cta { width: 100%; }
+  .ai-menu { grid-template-columns: 1fr; gap: 24px; padding: 32px 0; }
+  .ai-fit { grid-template-columns: 1fr; gap: 48px; }
+  .ai-steps li { gap: 16px; }
+}

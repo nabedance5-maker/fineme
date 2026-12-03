@@ -4,7 +4,7 @@ import { usePathname } from 'next/navigation';
 // サイト全体のFAQ（お客様向け：Me Scan・Mirror・外見改善）の構造化データ。
 // 店舗向け・営業パートナー向けのページは自前のFAQPageを持つので出さない
 // （1ページにFAQPageが2つ並ぶと、検索エンジン・AIにどちらが本題か伝わらない・2026-11-02）。
-const BUSINESS_PREFIXES = ['/provider', '/shop-guide', '/sales-partner', '/join', '/partner', '/business'];
+const BUSINESS_PREFIXES = ['/provider', '/shop-guide', '/sales-partner', '/join', '/partner', '/business', '/ai-support'];
 
 export default function SiteFaqJsonLd() {
   const pathname = usePathname() || '';
