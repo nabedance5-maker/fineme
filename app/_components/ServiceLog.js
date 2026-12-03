@@ -408,50 +408,58 @@ export default function ServiceLog({ withSideNav = false }) {
       .ltop-tab[aria-pressed="true"] { background: #c8a45a; color: #0d1117; }
       .ltop-sum { text-align: center; font-size: 12px; color: rgba(232,228,220,0.6); margin: 0 0 12px; }
       .ltop-sum b { color: #c8a45a; font-weight: 800; }
-      .lcal { background: #f3e8cf; color: #472000; border-radius: 12px; padding: 14px 12px 12px; margin: 0 0 22px; box-shadow: 0 14px 36px rgba(0,0,0,.35); }
+      /* 羊皮紙：log-parchment-plain.webp は投資額カードの背景から線画を消した無地版。
+         焦げた縁を縦横比で伸ばさないよう border-image で敷く */
+      .lcal, .lcal-pop { border: 22px solid transparent; border-image: url('/assets/images/log-parchment-plain.webp') 44 fill stretch; color: #3a1a00; box-sizing: border-box; font-family: 'Shippori Mincho', Georgia, serif; position: relative; }
+      .lcal { padding: 12px 0 14px; margin: 0 0 22px; filter: drop-shadow(0 14px 26px rgba(0,0,0,.45)); }
+      /* 海図の二重の枠線 */
+      .lcal::before { content: ''; position: absolute; inset: -6px; border: 3px double rgba(71,32,0,0.55); pointer-events: none; }
+      .lcal-rose { position: absolute; left: 50%; top: 54%; width: min(64%, 320px); transform: translate(-50%, -50%); opacity: .13; pointer-events: none; }
+      .lcal > :not(.lcal-rose) { position: relative; }
       .lcal-nav { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-      .lcal-nav-btn { width: 44px; height: 44px; border: none; background: transparent; color: #6b4a2a; font-size: 22px; line-height: 1; font-family: inherit; cursor: pointer; border-radius: 50%; }
-      .lcal-nav-btn:hover { background: rgba(71,32,0,0.07); }
-      .lcal-month { font-family: 'Shippori Mincho', Georgia, serif; font-size: 19px; font-weight: 700; margin: 0; }
-      .lcal-sum { text-align: center; font-size: 12px; color: #6b4a2a; margin: 0 0 10px; }
-      .lcal-sum b { color: #472000; font-weight: 800; }
-      .lcal-today { border: 1px solid rgba(71,32,0,0.35); background: transparent; color: #472000; border-radius: 99px; font-size: 11px; font-family: inherit; padding: 6px 12px; margin-left: 8px; cursor: pointer; }
-      .lcal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid rgba(71,32,0,0.2); border-left: 1px solid rgba(71,32,0,0.2); background: #fbf5e6; }
-      .lcal-wd, .lcal-cell { border-right: 1px solid rgba(71,32,0,0.2); border-bottom: 1px solid rgba(71,32,0,0.2); }
-      .lcal-wd { text-align: center; font-size: 11px; font-weight: 700; padding: 5px 0; background: #ecdcb9; }
-      .lcal-wd.is-sun, .lcal-cell.is-sun .lcal-num { color: #b23a26; }
-      .lcal-wd.is-sat, .lcal-cell.is-sat .lcal-num { color: #2f5a94; }
-      .lcal-cell { min-height: 56px; min-width: 0; padding: 5px 2px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 5px; font-family: inherit; color: inherit; background: transparent; border-top: none; border-left: none; border-radius: 0; box-sizing: border-box; }
-      .lcal-cell.is-out { background: rgba(71,32,0,0.04); }
-      button.lcal-cell { cursor: pointer; background: #f6e6bd; }
-      button.lcal-cell:hover { background: #efd99f; }
-      button.lcal-cell:focus-visible { outline: 2px solid #472000; outline-offset: -2px; }
-      .lcal-num { font-size: 14px; font-weight: 600; line-height: 24px; width: 24px; text-align: center; }
-      .lcal-cell.is-today .lcal-num { color: #fff; background: #472000; border-radius: 50%; }
-      .lcal-dots { display: flex; gap: 3px; min-height: 9px; align-items: center; }
-      .lcal-dot { width: 9px; height: 9px; border-radius: 50%; box-sizing: border-box; flex-shrink: 0; }
-      .lcal-dot-done { background: #b07d1e; }
-      .lcal-dot-booked { background: #2f7a55; }
-      .lcal-dot-guide { border: 2px dotted #9a6a14; }
-      .lcal-dot-overdue { border: 2px solid #c0562c; }
-      .lcal-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; padding: 10px 2px 0; font-size: 11px; color: #6b4a2a; }
+      .lcal-nav-btn { width: 44px; height: 44px; border: none; background: transparent; color: #472000; font-size: 24px; line-height: 1; font-family: inherit; cursor: pointer; border-radius: 50%; }
+      .lcal-nav-btn:hover { background: rgba(71,32,0,0.1); }
+      .lcal-month { font-size: clamp(16px, 5vw, 20px); white-space: nowrap; font-weight: 700; letter-spacing: .06em; margin: 0; color: #3a1a00; text-align: center; }
+      .lcal-sum { text-align: center; font-size: 12.5px; color: #4a2608; margin: 0 0 12px; }
+      .lcal-sum b { font-weight: 800; color: #3a1a00; }
+      .lcal-today { border: 1px solid rgba(71,32,0,0.55); background: transparent; color: #3a1a00; border-radius: 99px; font-size: 11px; font-family: inherit; padding: 6px 12px; display: block; margin: 4px auto 6px; cursor: pointer; }
+      .lcal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1.5px solid rgba(71,32,0,0.6); border-left: 1px solid rgba(71,32,0,0.32); }
+      .lcal-wd, .lcal-cell { border-right: 1px solid rgba(71,32,0,0.32); border-bottom: 1px solid rgba(71,32,0,0.32); }
+      .lcal-wd { text-align: center; font-size: 12px; font-weight: 700; padding: 5px 0; border-bottom: 1.5px solid rgba(71,32,0,0.6); }
+      .lcal-wd.is-sun, .lcal-cell.is-sun .lcal-num { color: #8a1c0e; }
+      .lcal-wd.is-sat, .lcal-cell.is-sat .lcal-num { color: #1d3f6b; }
+      .lcal-cell { min-height: 56px; min-width: 0; padding: 5px 1px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 5px; font-family: inherit; color: inherit; background: transparent; border-top: none; border-left: none; border-radius: 0; box-sizing: border-box; }
+      .lcal-cell.is-out { background: rgba(71,32,0,0.07); }
+      button.lcal-cell { cursor: pointer; background: rgba(255,246,214,0.5); }
+      button.lcal-cell:hover { background: rgba(255,246,214,0.8); }
+      button.lcal-cell:focus-visible, .lcal-nav-btn:focus-visible, .lcal-pop button:focus-visible { outline: 2px solid #472000; outline-offset: -2px; }
+      .lcal-num { font-size: 15px; font-weight: 700; line-height: 25px; width: 25px; text-align: center; }
+      .lcal-cell.is-today .lcal-num { color: #f7e9c6; background: #472000; border-radius: 50%; }
+      .lcal-dots { display: flex; gap: 3px; min-height: 10px; align-items: center; }
+      .lcal-dot { width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box; flex-shrink: 0; }
+      .lcal-dot-done { background: #7a3d00; }
+      .lcal-dot-booked { background: #1c5c40; }
+      .lcal-dot-guide { border: 2px dotted #6b3c00; }
+      .lcal-dot-overdue { border: 2px solid #a02a12; }
+      .lcal-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; padding: 12px 2px 0; font-size: 11.5px; color: #4a2608; }
       .lcal-legend span { display: inline-flex; align-items: center; gap: 5px; }
-      .lcal-hint { font-size: 11px; color: #6b4a2a; margin: 8px 2px 0; line-height: 1.7; }
-      .lcal-pop-overlay { position: fixed; inset: 0; z-index: 998; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
-      .lcal-pop { width: 100%; max-width: 400px; max-height: 80vh; overflow-y: auto; background: #151b24; border: 1px solid rgba(236,232,223,0.2); border-radius: 14px; padding: 8px 16px 14px; box-sizing: border-box; box-shadow: 0 24px 60px rgba(0,0,0,.55); }
-      .lcal-pop-head { display: flex; align-items: center; justify-content: space-between; }
-      .lcal-pop-date { font-size: 15px; font-weight: 800; color: rgba(232,228,220,0.92); margin: 0; }
-      .lcal-pop-close { width: 44px; height: 44px; margin-right: -12px; border: none; background: transparent; color: rgba(232,228,220,0.7); font-size: 22px; cursor: pointer; }
-      .lcal-ev { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid rgba(232,228,220,0.06); flex-wrap: wrap; }
+      .lcal-hint { font-size: 11.5px; color: #4a2608; margin: 8px 2px 0; line-height: 1.7; }
+      .lcal-pop-overlay { position: fixed; inset: 0; z-index: 998; background: rgba(0,0,0,0.65); display: flex; align-items: center; justify-content: center; padding: 16px; }
+      .lcal-pop { width: 100%; max-width: 420px; padding: 0 4px 4px; filter: drop-shadow(0 20px 40px rgba(0,0,0,.6)); }
+      .lcal-pop-body { max-height: 60vh; overflow-y: auto; }
+      .lcal-pop-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 3px double rgba(71,32,0,0.5); margin-bottom: 4px; }
+      .lcal-pop-date { font-size: 17px; font-weight: 700; color: #3a1a00; margin: 0; }
+      .lcal-pop-close { width: 44px; height: 44px; margin-right: -8px; border: none; background: transparent; color: #472000; font-size: 24px; font-family: inherit; cursor: pointer; }
+      .lcal-ev { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px dotted rgba(71,32,0,0.5); flex-wrap: wrap; }
       .lcal-ev:first-of-type { border-top: none; }
-      .lcal-ev-kind { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
-      .lcal-k-done { background: rgba(200,164,90,0.15); color: #c8a45a; }
-      .lcal-k-booked { background: rgba(106,168,138,0.15); color: #8cc4a6; }
-      .lcal-k-guide { border: 1px dashed rgba(200,164,90,0.5); color: rgba(200,164,90,0.85); }
-      .lcal-k-overdue { border: 1px solid rgba(220,140,100,0.6); color: rgba(230,160,120,0.95); }
-      .lcal-ev-name { font-size: 12.5px; color: rgba(232,228,220,0.85); flex: 1 1 120px; min-width: 0; }
-      .lcal-ev-sub { display: block; font-size: 10.5px; color: rgba(232,228,220,0.42); margin-top: 2px; }
-      .lcal-ev-jump { font-size: 11px; font-family: inherit; background: none; border: 1px solid rgba(232,228,220,0.16); color: rgba(232,228,220,0.7); border-radius: 8px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+      .lcal-ev-kind { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; white-space: nowrap; }
+      .lcal-k-done { background: #7a3d00; color: #fbefd0; }
+      .lcal-k-booked { background: #1c5c40; color: #f3f3dc; }
+      .lcal-k-guide { border: 1px dashed #6b3c00; color: #5a3100; }
+      .lcal-k-overdue { border: 1px solid #a02a12; color: #8a1c0e; }
+      .lcal-ev-name { font-size: 14px; font-weight: 600; color: #3a1a00; flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+      .lcal-ev-sub { display: block; font-size: 11.5px; font-weight: 400; color: #4a2608; margin-top: 2px; }
+      .lcal-ev-jump { min-height: 36px; font-size: 12px; font-family: inherit; background: rgba(255,246,214,0.6); border: 1px solid rgba(71,32,0,0.5); color: #3a1a00; border-radius: 99px; padding: 5px 12px; cursor: pointer; white-space: nowrap; }
       .log-card.is-flash { box-shadow: 0 0 0 2px rgba(200,164,90,0.6); transition: box-shadow .3s; }
 
       /* ── 支出から見えること（.lan- = Log ANalysis） ── */
@@ -704,6 +712,12 @@ export default function ServiceLog({ withSideNav = false }) {
       }).join('');
       return `
         <section class="lcal" aria-label="記録のカレンダー">
+          <svg class="lcal-rose" viewBox="-100 -100 200 200" fill="none" stroke="#472000" aria-hidden="true">
+            <circle r="72" stroke-width="2"/><circle r="66" stroke-width="1"/><circle r="30" stroke-width="1"/>
+            <path d="M0-98 12-12 98 0 12 12 0 98-12 12-98 0-12-12Z" stroke-width="2"/>
+            <path d="M0-98V98M-98 0H98M-50-50 50 50M50-50-50 50" stroke-width="1"/>
+            <path d="M0-98 12-12 0 0ZM98 0 12 12 0 0ZM0 98-12 12 0 0ZM-98 0-12-12 0 0Z" fill="#472000"/>
+          </svg>
           <div class="lcal-nav">
             <button type="button" class="lcal-nav-btn" data-cal-move="-1" aria-label="前の月">‹</button>
             <h2 class="lcal-month" aria-live="polite">${y}年${m}月${ym !== todayYm ? '<button type="button" class="lcal-today" data-cal-move="0">今月へ</button>' : ''}</h2>
@@ -734,7 +748,7 @@ export default function ServiceLog({ withSideNav = false }) {
             <p class="lcal-pop-date">${esc(calDateLabel(date, lastCal.today))}</p>
             <button type="button" class="lcal-pop-close" aria-label="閉じる">×</button>
           </div>
-          ${calEventsHtml(day.events)}
+          <div class="lcal-pop-body">${calEventsHtml(day.events)}</div>
         </div>`;
       const onKey = (e) => {
         if (e.key === 'Escape') { close(); return; }
