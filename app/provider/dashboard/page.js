@@ -168,7 +168,7 @@ const DASHBOARD_CSS = `
       .cal-time-col-spacer { position: sticky; top: 0; left: 0; z-index: 4; background: #fff; border-bottom: 1px solid rgba(26,20,16,0.08); }
       .cal-staff-head { position: sticky; top: 0; z-index: 3; background: #fff; text-align: center; font-size: 11.5px; font-weight: 700; padding: 6px 4px; border-right: 1px solid rgba(26,20,16,0.06); border-bottom: 1px solid rgba(26,20,16,0.08); }
       .cal-staff-head:last-child { border-right: none; }
-      .cal-time-col { position: sticky; left: 0; z-index: 1; background: rgba(250,248,243,0.97); border-right: 1px solid rgba(26,20,16,0.08); }
+      .cal-time-col { position: sticky; left: 0; z-index: 3; background: #faf8f3; border-right: 1px solid rgba(26,20,16,0.08); }
       .cal-time-label { position: absolute; left: 0; right: 4px; text-align: right; font-size: 10px; color: rgba(26,20,16,0.4); transform: translateY(-50%); }
       /* 先頭（表示範囲の開始時刻＝0:00等）はtranslateY(-50%)でグリッド上端より上にはみ出し、
          overflow:autoの親にクリップされて文字が切れていた（でお報告2026-09-14）。
@@ -219,6 +219,11 @@ const DASHBOARD_CSS = `
       .cal-ask-band { position: absolute; background: rgba(234,179,8,0.16); border: 1px dashed #a16207; border-radius: 6px; box-sizing: border-box; pointer-events: none; z-index: 0; }
       .cal-ask-tag-wrap { position: absolute; pointer-events: none; z-index: 2; display: flex; align-items: flex-end; justify-content: flex-end; }
       .cal-ask-tag { pointer-events: auto; cursor: pointer; border: 1px solid #a16207; background: #fef9c3; color: #713f12; font-size: 10px; font-weight: 800; line-height: 1.4; padding: 2px 6px; border-radius: 99px; white-space: nowrap; margin: 2px; font-family: inherit; }
+      /* 帯が狭い時（時間が横の30分など）は、印を2行か記号にして帯の中に収める（2026-12-03 渡邉報告：隣の時間にはみ出していた） */
+      .cal-ask-tag.is-narrow { border-radius: 6px; padding: 1px 0; margin: 2px; flex: 1; min-width: 0; line-height: 1.25; text-align: center; overflow: hidden; }
+      .cal-ask-tag-wrap.is-short { align-items: stretch; }
+      .cal-ask-tag-wrap.is-short .cal-ask-tag { margin: 0 1px; padding: 0 6px; line-height: 1; }
+      .cal-grey-band-label.is-narrow { padding: 1px 2px; border-radius: 6px; line-height: 1.25; text-align: center; }
       .cal-grey-band-v { left: 0; right: 0; }
       .cal-grey-band-h { top: 0; bottom: 0; }
       .cal-grey-band-label { font-size: 10px; font-weight: 700; color: #4b5563; white-space: nowrap; background: rgba(255,255,255,0.55); padding: 1px 5px; border-radius: 99px; pointer-events: none; }
@@ -244,7 +249,7 @@ const DASHBOARD_CSS = `
       .cal-hour-label-h { position: absolute; top: 50%; transform: translate(-6px,-50%); font-size: 11px; font-weight: 700; color: rgba(26,20,16,0.5); }
       /* 縦版と同じ理由：先頭（0:00等）は-6pxの左オフセットでグリッド左端より外に出てクリップされていた。 */
       .cal-hour-label-h.is-first { transform: translateY(-50%); }
-      .cal-row-name-h { position: sticky; left: 0; z-index: 2; background: rgba(250,248,243,0.97); display: flex; align-items: center; padding: 4px 10px; font-size: 11.5px; font-weight: 700; border-right: 1px solid rgba(26,20,16,0.08); border-bottom: 1px solid rgba(26,20,16,0.06); }
+      .cal-row-name-h { position: sticky; left: 0; z-index: 3; background: #faf8f3; display: flex; align-items: center; padding: 4px 10px; font-size: 11.5px; font-weight: 700; border-right: 1px solid rgba(26,20,16,0.08); border-bottom: 1px solid rgba(26,20,16,0.06); }
       .cal-lane { position: relative; border-bottom: 1px solid rgba(26,20,16,0.06); }
       .cal-row-name-h.is-resource-head { background: #f0fdf4; }
       .cal-lane.is-resource-col { background: rgba(5,150,105,0.03); }
@@ -14306,11 +14311,15 @@ export default function ProviderDashboardPage() {
           const isBlock = iv.kind === 'block';
           if (iv.kind === 'ask') {
             const pos2 = `${posKey}:${pos}px;${sizeKey}:${size}px`;
-            return `<div class="cal-ask-band cal-grey-band${extraClass}" style="${pos2}"></div><div class="cal-ask-tag-wrap cal-grey-band${extraClass}" style="${pos2}"><button type="button" class="cal-ask-tag" data-staff-block-id="${iv.id}" data-ask="1" title="押すと内容の確認・削除">要問い合わせ</button></div>`;
+            const narrow = extraClass === '-h' && size < 72;
+            const short = extraClass === '-v' && size < 24;
+            const askText = narrow ? (size < 38 ? '△' : '要問い<br>合わせ') : '要問い合わせ';
+            return `<div class="cal-ask-band cal-grey-band${extraClass}" style="${pos2}"></div><div class="cal-ask-tag-wrap cal-grey-band${extraClass}${short ? ' is-short' : ''}" style="${pos2}"><button type="button" class="cal-ask-tag${narrow ? ' is-narrow' : ''}" aria-label="要問い合わせ" data-staff-block-id="${iv.id}" data-ask="1" title="押すと内容の確認・削除">${askText}</button></div>`;
           }
           const label = isBlock ? 'タップで削除：休憩・外出ブロック' : 'シフト外（勤務予定なし）';
           const shortLabel = isBlock ? '休憩・外出' : '勤務外';
-          const labelHtml = size >= 24 ? `<span class="cal-grey-band-label">${esc(shortLabel)}</span>` : '';
+          const narrowLabel = extraClass === '-h' && size < 64; // 狭い帯は2行にして隣へはみ出さないように
+          const labelHtml = size < 24 ? '' : narrowLabel ? `<span class="cal-grey-band-label is-narrow">${isBlock ? '休憩<br>外出' : '勤務<br>外'}</span>` : `<span class="cal-grey-band-label">${esc(shortLabel)}</span>`;
           // でお報告2026-09-26で確定した重大バグの修正：extraClassの前にスペースが
           // 無かったため、class="cal-grey-band-h"のように1つの単語に連結されてしまい、
           // 本来別クラスであるはずの基底.cal-grey-band（position:absolute等を持つ）が
