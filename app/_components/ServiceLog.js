@@ -315,25 +315,15 @@ export default function ServiceLog({ withSideNav = false }) {
       .log-freq-chip.selected { border-color: rgba(236,232,223,0.3); background: rgba(200,164,90,0.14); color: #c8a45a; }
 
       /* ── 「行った」の記録（1タップ） ──
-         「日付を選ぶ」はJSでshowPicker()を呼ぶ方式だとiOS Safariで完全に無反応になる
-         （でお報告 2026-08-07）。delegated click handler経由の呼び出しがWebKitの
-         ジェスチャー判定に弾かれる模様。JSを介さず、本物のinput type=dateを
-         ボタンと同じ見た目・同じ大きさで重ねて置き、タップ自体をブラウザに
-         直接処理させる方式に変更（Chrome/iOS Safariとも標準のネイティブ挙動）。 */
+         「日付を選ぶ」は端末標準の日付選択（input type=date）を使わない。iPhoneは開いた瞬間に今日の日付を入れて
+         change を出すため、選ぶ前に保存されていた（渡邉報告 2026-12-03）。自前のカレンダーで選び、
+         「この日で記録する」を押して初めて保存する。 */
       .log-card-visit { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(232,228,220,0.07); }
       .log-visit-today, .log-visit-pick-wrap { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: 'Noto Sans JP', sans-serif; transition: all .12s; box-sizing: border-box; position: relative; }
       .log-visit-today { background: rgba(200,164,90,0.12); border: 1px solid rgba(236,232,223,0.22); color: #c8a45a; }
       .log-visit-today:hover { background: rgba(200,164,90,0.2); }
       .log-visit-pick-wrap { background: rgba(232,228,220,0.04); border: 1px solid rgba(232,228,220,0.14); color: rgba(232,228,220,0.6); }
       .log-visit-pick-wrap:hover { border-color: rgba(236,232,223,0.22); color: rgba(232,228,220,0.85); }
-      .log-visit-pick-label { pointer-events: none; } /* 見た目だけ。タップは下のinputが直接受ける */
-      /* ボタンと同じ大きさで重ねた、実体のinput。opacity:0で見た目は消すが
-         サイズはボタンいっぱいのまま＝どこをタップしても本物のinputへの
-         タップになる（1px要素にしない。それだとタップ判定が狭すぎる） */
-      .log-visit-pick-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; margin: 0; cursor: pointer; }
-      /* Chromeは空のdate inputだと「カレンダーアイコン以外をクリックしても開かない」ため、
-         アイコンの当たり判定自体をinput全体に広げる */
-      .log-visit-pick-input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
       .log-visit-today:disabled { opacity: .6; cursor: default; }
       .log-action-link { text-decoration: none; }
       .log-book-request-btn { flex: 1 1 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: 'Noto Sans JP', sans-serif; transition: all .12s; background: rgba(107,155,255,0.1); border: 1px solid rgba(107,155,255,0.35); color: #8fb3ff; }
@@ -450,6 +440,16 @@ export default function ServiceLog({ withSideNav = false }) {
       .lcal-pop-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 3px double rgba(71,32,0,0.5); margin-bottom: 4px; }
       .lcal-pop-date { font-size: 17px; font-weight: 700; color: #3a1a00; margin: 0; }
       .lcal-pop-close { width: 44px; height: 44px; margin-right: -8px; border: none; background: transparent; color: #472000; font-size: 24px; font-family: inherit; cursor: pointer; }
+      .lcal-pick-day { min-height: 44px; }
+      .lcal-pick-day[aria-pressed="true"] .lcal-num { color: #f7e9c6; background: #472000; border-radius: 50%; }
+      .lcal-pick .lcal-cell.is-today:not([aria-pressed="true"]) .lcal-num { color: inherit; background: none; box-shadow: inset 0 0 0 1.5px #472000; border-radius: 50%; }
+      .lcal-pick .lcal-cell { min-height: 44px; align-items: center; justify-content: center; }
+      .lcal-pick .lcal-cell.is-off { opacity: .35; }
+      .lcal-pick-btns { display: flex; gap: 8px; margin-top: 14px; }
+      .lcal-pick-btns button { min-height: 46px; border-radius: 10px; font-size: 14px; font-weight: 700; font-family: inherit; cursor: pointer; }
+      .lcal-pick-save { flex: 1; border: none; background: #472000; color: #fbefd0; }
+      .lcal-pick-save:disabled { opacity: .45; cursor: default; }
+      .lcal-pick-cancel { padding: 0 14px; border: 1px solid rgba(71,32,0,0.55); background: transparent; color: #3a1a00; }
       .lcal-ev { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px dotted rgba(71,32,0,0.5); flex-wrap: wrap; }
       .lcal-ev:first-of-type { border-top: none; }
       .lcal-ev-kind { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; white-space: nowrap; }
@@ -740,20 +740,30 @@ export default function ServiceLog({ withSideNav = false }) {
     function openCalPop(date, opener) {
       const day = lastCal?.days.find(x => x.date === date);
       if (!day?.events.length) return;
+      const { ov, close } = openPop(
+        `${calDateLabel(date, lastCal.today)}の内容`, calDateLabel(date, lastCal.today), calEventsHtml(day.events), opener
+      );
+      ov.addEventListener('click', (e) => {
+        const j = e.target.closest('[data-cal-jump]');
+        if (j) { close(false); jumpToCard(j.dataset.calJump); }
+      });
+    }
+    // 羊皮紙のポップアップ（×・背景・Escで閉じる）。label・title・bodyHtml のうち bodyHtml だけは組み立て済みのHTML
+    function openPop(label, title, bodyHtml, opener) {
       const ov = document.createElement('div');
       ov.className = 'lcal-pop-overlay';
       ov.innerHTML = `
-        <div class="lcal-pop" role="dialog" aria-modal="true" aria-label="${esc(calDateLabel(date, lastCal.today))}の内容">
+        <div class="lcal-pop" role="dialog" aria-modal="true" aria-label="${esc(label)}">
           <div class="lcal-pop-head">
-            <p class="lcal-pop-date">${esc(calDateLabel(date, lastCal.today))}</p>
+            <p class="lcal-pop-date">${esc(title)}</p>
             <button type="button" class="lcal-pop-close" aria-label="閉じる">×</button>
           </div>
-          <div class="lcal-pop-body">${calEventsHtml(day.events)}</div>
+          <div class="lcal-pop-body">${bodyHtml}</div>
         </div>`;
       const onKey = (e) => {
         if (e.key === 'Escape') { close(); return; }
         if (e.key !== 'Tab') return;
-        const f = ov.querySelectorAll('button');
+        const f = ov.querySelectorAll('button:not(:disabled)');
         const first = f[0];
         const last = f[f.length - 1];
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -765,13 +775,79 @@ export default function ServiceLog({ withSideNav = false }) {
         if (refocus) opener?.focus();
       }
       ov.addEventListener('click', (e) => {
-        if (e.target === ov || e.target.closest('.lcal-pop-close')) { close(); return; }
-        const j = e.target.closest('[data-cal-jump]');
-        if (j) { close(false); jumpToCard(j.dataset.calJump); }
+        if (e.target === ov || e.target.closest('.lcal-pop-close')) close();
       });
       document.addEventListener('keydown', onKey);
       document.body.appendChild(ov);
       ov.querySelector('.lcal-pop-close').focus();
+      return { ov, close };
+    }
+    // 「日付を選ぶ」：日を選んだだけでは保存しない。「この日で記録する」を押した時だけ保存する
+    function openDatePick(id, opener) {
+      const log = logs.find(l => String(l.id) === String(id));
+      if (!log) return;
+      const today = ymd(new Date());
+      let ym = today.slice(0, 7);
+      let picked = null;
+      let saving = false;
+      const body = () => {
+        const [y, m] = ym.split('-').map(Number);
+        const lead = new Date(y, m - 1, 1).getDay();
+        const n = new Date(y, m, 0).getDate();
+        const out = k => '<div class="lcal-cell is-out" aria-hidden="true"></div>'.repeat(k);
+        const cells = Array.from({ length: n }, (_, i) => {
+          const date = `${ym}-${String(i + 1).padStart(2, '0')}`;
+          const wd = (lead + i) % 7;
+          const cls = ['lcal-cell', wd === 0 ? 'is-sun' : wd === 6 ? 'is-sat' : '', date === today ? 'is-today' : ''].filter(Boolean).join(' ');
+          if (date > today) return `<div class="${cls} is-off"><span class="lcal-num">${i + 1}</span></div>`;
+          return `<button type="button" class="${cls} lcal-pick-day" data-pick="${date}" aria-pressed="${date === picked}" aria-label="${esc(calDateLabel(date, today))}"><span class="lcal-num">${i + 1}</span></button>`;
+        }).join('');
+        const verb = log.entry_type === 'purchase' ? 'を買った日' : 'に行った日';
+        return `
+          <div class="lcal-pick">
+            <div class="lcal-nav">
+              <button type="button" class="lcal-nav-btn" data-pick-move="-1" aria-label="前の月">‹</button>
+              <h2 class="lcal-month" aria-live="polite">${y}年${m}月</h2>
+              <button type="button" class="lcal-nav-btn" data-pick-move="1" aria-label="次の月"${ym >= today.slice(0, 7) ? ' disabled style="visibility:hidden"' : ''}>›</button>
+            </div>
+            <p class="lcal-sum">${esc(log.name)}${verb}を選んでください</p>
+            <div class="lcal-grid">
+              ${WD.map((w, i) => `<div class="lcal-wd${i === 0 ? ' is-sun' : i === 6 ? ' is-sat' : ''}">${w}</div>`).join('')}
+              ${out(lead)}${cells}${out((7 - ((lead + n) % 7)) % 7)}
+            </div>
+            <div class="lcal-pick-btns">
+              <button type="button" class="lcal-pick-cancel" data-pick-cancel>やめる</button>
+              <button type="button" class="lcal-pick-save" data-pick-save${picked ? '' : ' disabled'}>${picked ? `${Number(picked.slice(5, 7))}月${Number(picked.slice(8))}日で記録する` : '日付を選んでください'}</button>
+            </div>
+          </div>`;
+      };
+      const { ov, close } = openPop('日付を選んで記録', '日付を選ぶ', body(), opener);
+      const bodyEl = ov.querySelector('.lcal-pop-body');
+      ov.addEventListener('click', async (e) => {
+        if (saving) return;
+        if (e.target.closest('[data-pick-cancel]')) { close(); return; }
+        const mv = e.target.closest('[data-pick-move]');
+        if (mv) {
+          ym = shiftMonth(ym, Number(mv.dataset.pickMove));
+          bodyEl.innerHTML = body();
+          (bodyEl.querySelector(`[data-pick-move="${mv.dataset.pickMove}"]:not(:disabled)`) || bodyEl.querySelector('[data-pick-move="-1"]')).focus();
+          return;
+        }
+        const d = e.target.closest('[data-pick]');
+        if (d) {
+          picked = d.dataset.pick;
+          bodyEl.innerHTML = body();
+          bodyEl.querySelector(`[data-pick="${picked}"]`)?.focus();
+          return;
+        }
+        const save = e.target.closest('[data-pick-save]');
+        if (save && picked) {
+          saving = true;
+          const ok = await markVisited(id, picked, save);
+          saving = false;
+          if (ok) close(false);
+        }
+      });
     }
     function jumpToCard(id) {
       const find = () => root.querySelector(`.log-card[data-id="${CSS.escape(id)}"]`);
@@ -1250,7 +1326,7 @@ export default function ServiceLog({ withSideNav = false }) {
         // あれば「来店を記録」に、無ければ「追加＋記録」に文言・挙動を出し分ける
         // （でお指摘：来店するたびに同じ店舗が別項目として増えてしまっていた）
         const existing = logs.find(l => l.provider_slug === defaultProviderFromSrc.slug);
-        const today = new Date().toISOString().slice(0, 10);
+        const today = ymd(new Date());
         const alreadyToday = existing && existing.last_visit === today;
         const question = existing
           ? (alreadyToday ? `今日はすでに記録済みです。` : `今日の来店を記録しますか？`)
@@ -1341,7 +1417,7 @@ export default function ServiceLog({ withSideNav = false }) {
       // カテゴリを削除・変更してタブが消えていたら「すべて」に戻す
       if (activeAxisFilter !== 'all' && !axisKeys.includes(activeAxisFilter)) activeAxisFilter = 'all';
 
-      const todayStr = new Date().toISOString().slice(0, 10); // 「日付を選ぶ」で未来日を選べないようにする上限
+      const todayStr = ymd(new Date()); // 予約の希望日は今日以降
 
       // カテゴリタブ（1軸しか無ければ出す意味が無いので省略）
       const axisTabsHtml = axisKeys.length > 1 ? `
@@ -1421,10 +1497,7 @@ export default function ServiceLog({ withSideNav = false }) {
               ${log.memo ? `<p class="log-card-memo">${esc(log.memo)}</p>` : ''}
               <div class="log-card-visit">
                 <button class="log-visit-today" data-visit-today="${log.id}">${esc(etDef.recordDoneLabel)}</button>
-                <label class="log-visit-pick-wrap">
-                  <span class="log-visit-pick-label" data-visit-pick-label="${log.id}">日付を選ぶ</span>
-                  <input type="date" class="log-visit-pick-input" data-visit-date="${log.id}" max="${todayStr}" />
-                </label>
+                <button type="button" class="log-visit-pick-wrap" data-visit-pick="${log.id}" aria-haspopup="dialog">日付を選ぶ</button>
                 ${canBookRequest && bookFormOpenId !== log.id ? `<button class="log-book-request-btn" data-book-request="${log.id}">予約をリクエスト</button>` : ''}
                 ${!canBookRequest && log.action_url && /^https?:\/\//i.test(log.action_url) ? `<a class="log-book-request-btn log-action-link" href="${esc(log.action_url)}" target="_blank" rel="noopener noreferrer">${log.entry_type === 'purchase' ? '購入ページを開く' : '予約ページを開く'}</a>` : ''}
               </div>
@@ -1728,7 +1801,7 @@ export default function ServiceLog({ withSideNav = false }) {
     function fmtJa(dateStr) {
       const d = new Date(dateStr);
       if (isNaN(d)) return dateStr;
-      const today = new Date().toISOString().slice(0, 10);
+      const today = ymd(new Date());
       if (dateStr === today) return '今日';
       return `${d.getMonth() + 1}月${d.getDate()}日`;
     }
@@ -1750,9 +1823,11 @@ export default function ServiceLog({ withSideNav = false }) {
           ? `✓ ${fmtJa(dateStr)}の記録をつけました — 次の目安は ${fmtJa(next)}`
           : `✓ ${fmtJa(dateStr)}の記録をつけました`);
         flashCard(id);
+        return true;
       } catch (e) {
         if (btn) { btn.disabled = false; btn.textContent = label; }
         alert('記録に失敗しました: ' + e.message);
+        return false;
       }
     }
 
@@ -1812,7 +1887,7 @@ export default function ServiceLog({ withSideNav = false }) {
     // （でお指摘：来店するたびに同じ店舗が別項目として何個も増えてしまっていた）。
     async function confirmPartnerAdd() {
       if (partnerConfirmBusy || !defaultProviderFromSrc) return;
-      const today = new Date().toISOString().slice(0, 10);
+      const today = ymd(new Date());
       const existing = logs.find(l => l.provider_slug === defaultProviderFromSrc.slug);
       if (existing && existing.last_visit === today) return; // 同日の二重記録を防ぐ
       partnerConfirmBusy = true;
@@ -2137,7 +2212,7 @@ export default function ServiceLog({ withSideNav = false }) {
       if (delBtn) { deleteLog(delBtn.dataset.del); return; }
       const todayBtn = e.target.closest('[data-visit-today]');
       if (todayBtn) {
-        markVisited(todayBtn.dataset.visitToday, new Date().toISOString().slice(0, 10), todayBtn);
+        markVisited(todayBtn.dataset.visitToday, ymd(new Date()), todayBtn);
         return;
       }
       const bookBtn = e.target.closest('[data-book-request]');
@@ -2151,8 +2226,8 @@ export default function ServiceLog({ withSideNav = false }) {
       if (bookCancelBtn) { bookFormOpenId = null; render(); return; }
       const bookSubmitBtn = e.target.closest('[data-book-submit]');
       if (bookSubmitBtn) { requestBookingFor(bookSubmitBtn.dataset.bookSubmit, bookSubmitBtn); return; }
-      // 「日付を選ぶ」は本物のinput type=dateへの直接タップで開く（JSでの仲介なし）ため、
-      // ここでのクリックハンドリングは不要
+      const pickBtn = e.target.closest('[data-visit-pick]');
+      if (pickBtn) { openDatePick(pickBtn.dataset.visitPick, pickBtn); return; }
       // Compass が指す軸の登録へ（その軸を選んだ状態でモーダルを開く）
       const addAxis = e.target.closest('[data-add-axis]');
       if (addAxis) {
@@ -2188,15 +2263,6 @@ export default function ServiceLog({ withSideNav = false }) {
       if (e.target.closest('#log-partner-yes')) { confirmPartnerAdd(); return; }
       if (e.target.closest('#log-partner-no')) { dismissPartnerBanner(); return; }
       if (e.target.closest('#log-line-retry')) { checkStoreLineLink(); return; }
-    });
-
-    // 日付を選んで記録（label 内の date input がネイティブのカレンダーを開く）
-    root.addEventListener('change', e => {
-      const dateInput = e.target.closest('[data-visit-date]');
-      if (!dateInput || !dateInput.value) return;
-      const id = dateInput.dataset.visitDate;
-      const btn = root.querySelector(`[data-visit-pick-label="${id}"]`);
-      markVisited(id, dateInput.value, btn);
     });
 
     document.getElementById('log-modal-save')?.addEventListener('click', saveLog);

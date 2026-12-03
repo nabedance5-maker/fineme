@@ -25,7 +25,9 @@ export async function POST(request, { params }) {
   const body = await request.json().catch(() => ({}));
   const visited_at = body.visited_at;
   if (!visited_at) return Response.json({ error: 'visited_at は必須です' }, { status: 400 });
-  const todayStr = new Date().toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(visited_at)) return Response.json({ error: 'visited_at の形が不正です' }, { status: 400 });
+  // 日本時間の今日まで（UTCのままだと朝9時前に「今日」を未来日として弾く）
+  const todayStr = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
   if (visited_at > todayStr) return Response.json({ error: '未来の日付は記録できません' }, { status: 400 });
 
   // 他人のログにvisitが紛れ込まないよう、まず自分のログか確認してから書く
