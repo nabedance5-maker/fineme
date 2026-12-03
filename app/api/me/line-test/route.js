@@ -136,10 +136,10 @@ export async function POST(request) {
   const text = (booking.length || reminder.length)
     ? buildLogMessage(booking, reminder, resolveAxis, { trackId: profile.track, monthlyNudge })
     : [
-        'New Me Log の通知テストです。',
+        'New Me Log の通知テストです！',
         '',
-        'このメッセージが届いていれば、通知の設定は完了しています。',
-        'New Me Log に登録しておくと、そろそろの時期にこのようにお知らせします。',
+        'このメッセージが届いていれば、設定はバッチリです！',
+        'New Me Log に登録しておくと、そろそろの時期にこんなふうにお知らせしますね！',
         '',
         '▸ https://www.fineme.me/mypage/log',
       ].join('\n');
