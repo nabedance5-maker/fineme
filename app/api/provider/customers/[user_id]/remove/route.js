@@ -6,7 +6,7 @@
 export const dynamic = 'force-dynamic';
 import { getSupabase } from '@/lib/supabase';
 import { withAudit } from '@/lib/activity-log';
-import { isStoreCustomer } from '@/lib/customer-accounts';
+import { isListedCustomer } from '@/lib/customer-accounts';
 import { removalBlockers } from '@/lib/customer-removals';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
@@ -17,7 +17,7 @@ async function ownerProvider(request) {
   if (!token) return null;
   const { data: { user } = {}, error } = await supabase.auth.getUser(token);
   if (error || !user) return null;
-  const { data } = await supabase.from('providers').select('id, name').eq('email', user.email).single();
+  const { data } = await supabase.from('providers').select('id, name, slug').eq('email', user.email).single();
   return data || null;
 }
 
@@ -25,7 +25,7 @@ async function __POST(request, { params }) {
   const provider = await ownerProvider(request);
   if (!provider) return Response.json({ error: 'Unauthorized' }, { status: 401 });
   const userId = (await params).user_id;
-  if (!UUID.test(userId || '') || !(await isStoreCustomer(provider.id, userId))) return Response.json({ error: 'このお店のお客様ではありません' }, { status: 404 });
+  if (!UUID.test(userId || '') || !(await isListedCustomer(provider, userId))) return Response.json({ error: 'このお店のお客様ではありません' }, { status: 404 });
 
   const reasons = await removalBlockers(supabase, provider.id, userId);
   if (reasons.length) return Response.json({ error: `このお客様は削除できません。\n${reasons.map(r => `・${r}`).join('\n')}`, reasons }, { status: 409 });

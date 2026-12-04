@@ -25,6 +25,8 @@ import CoachMarks, { PLAY_TOUR_EVENT } from './CoachMarks';
 import StoreSuggestion from './StoreSuggestion';
 import { COACH_TOURS, COACH_TOUR_MENU } from '@/lib/coach-tours';
 import SetupGuide from './SetupGuide';
+import LineOverview from './LineOverview';
+import PassFlow from './PassFlow';
 import HelpFinder from './HelpFinder';
 import ConsultantWidget from './ConsultantWidget';
 import ConsultantPanel from './ConsultantPanel';
@@ -113,7 +115,7 @@ const DASHBOARD_CSS = `
       .pd-layout { display: flex; align-items: flex-start; gap: 0; }
       .pd-topbar { display: none; }
       .pd-backdrop { display: none; }
-      .tab-nav { width: 244px; flex-shrink: 0; display: flex; flex-direction: column; position: fixed; top: 0; left: 0; bottom: 0; z-index: 30; background: #0a0f1e; padding: 20px 0 0; overflow-y: auto; }
+      .tab-nav { width: 244px; flex-shrink: 0; display: flex; flex-direction: column; position: fixed; top: 0; left: 0; bottom: 0; z-index: 30; background: #0a0f1e; padding: 20px 0 0; overflow: hidden; }
       /* 2階層ナビ（2026-09-12）：折りたたみ<details>は「どこが開閉できるのか分かりにくい」との
          でお指摘を受け、hacomono同様の「左に細いカテゴリー列、選ぶと右にそのカテゴリーの一覧」
          という2ペイン構成に変更。常に1カテゴリーだけがアクティブなので状態が曖昧にならない。 */
@@ -127,7 +129,32 @@ const DASHBOARD_CSS = `
          2番目あたりに割り込んで見えることがあった（でお報告2026-09-17：「表示設定の
          並び順が現状のメニューバーの項目とあってない」の一因）。 */
       .pd-rail-btn[data-category="hidden"] { order: 999; }
-      .pd-rail-panel { flex: 1; min-width: 0; padding: 4px 8px 12px; }
+      .pd-rail-panel { flex: 1; min-width: 0; min-height: 0; padding: 4px 8px 12px; overflow-y: auto; position: relative; scrollbar-width: thin; scrollbar-color: rgba(201,168,76,.6) transparent; }
+      .pd-cpick { display: grid; gap: 6px; flex: 1 1 260px; min-width: 0; }
+      .pd-cpick-q { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1.5px solid rgba(26,20,16,.18); border-radius: 10px; font-size: 14px; }
+      .pd-cpick-res { display: grid; gap: 4px; max-height: 260px; overflow: auto; }
+      .pd-cpick-item { display: grid; gap: 2px; text-align: left; padding: 8px 10px; border: 1px solid rgba(26,20,16,.12); border-radius: 8px; background: #fff; color: #1a1410; cursor: pointer; font-size: 13px; }
+      .pd-cpick-item small { font-weight: 400; color: rgba(26,20,16,.6); }
+      .pd-cpick-item span, .pd-cpick-sel span { font-size: 11.5px; color: rgba(26,20,16,.62); }
+      .pd-cpick-sel { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border-radius: 8px; background: #fffbeb; border: 1px solid #f3d27a; color: #1a1410; font-size: 13px; }
+      .pd-cpick-sel button { margin-left: auto; border: 1px solid rgba(26,20,16,.2); background: #fff; border-radius: 99px; padding: 4px 12px; font-size: 12px; cursor: pointer; }
+      .pd-cpick-note { margin: 0; font-size: 12px; color: rgba(26,20,16,.6); }
+      .cust-grp { margin: 0 0 6px; font-size: 11.5px; font-weight: 800; color: #6b5212; }
+      .cust-link-box { display: grid; gap: 10px; border: 1.5px solid #f3d27a; background: #fffbeb; color: #1a1410; border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+      .cust-more { margin-top: 14px; padding-top: 12px; border-top: 1px solid #f3f4f6; }
+      .cust-more summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: #4b5563; }
+      #customer-detail-modal[data-ctype="member"] .cust-only-manual, #customer-detail-modal[data-ctype="manual"] .cust-only-member { display: none !important; }
+      .fx-links { display: inline-flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+      .fx-link { display: inline-flex; gap: 4px; align-items: center; font-size: 11px; padding: 2px 8px; border-radius: 99px; border: 1px solid rgba(26,20,16,.16); color: rgba(26,20,16,.62); background: #fff; white-space: nowrap; }
+      .fx-link.is-on { border-color: #86c9a3; background: #f0fdf4; color: #14532d; }
+      .fx-dup { color: #92400e !important; }
+      .fx-dup-btn { margin-left: 6px; border: 1px solid #c9a84c; background: #fffbeb; color: #6b4a06; border-radius: 99px; padding: 4px 12px; min-height: 30px; font-size: 11.5px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+      .pd-rail { overflow-y: auto; scrollbar-width: none; min-height: 0; }
+      .pd-rail::-webkit-scrollbar { display: none; }
+      /* 下に続きがある時の手がかり（2026-12-04 実地調査：下の項目が隠れて気づけなかった） */
+      .pd-panel-more { position: sticky; bottom: -12px; width: 100%; border: 0; border-radius: 8px; padding: 14px 8px 8px; margin-top: 4px; background: linear-gradient(180deg, rgba(10,15,30,0), #0a0f1e 45%); color: #e8cf7e; font-size: 12px; font-weight: 800; cursor: pointer; }
+      .pd-panel-more[hidden] { display: none; }
+      @media (max-height: 760px) { .pd-rail-btn { padding: 9px 4px !important; } .pd-rail-panel .tab-btn { padding-top: 6px; padding-bottom: 6px; } }
       .pd-panel-section { display: flex; flex-direction: column; gap: 2px; }
       .tab-btn { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; border: none; border-radius: 10px; background: none; cursor: pointer; font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.88); text-align: left; white-space: normal; transition: background .15s, color .15s; }
       .tab-btn:hover { background: rgba(255,255,255,0.05); color: #e8e4dc; }
@@ -303,8 +330,8 @@ const DASHBOARD_CSS = `
         .pd-topbar-shortcut-btn { flex-shrink: 0; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(201,168,76,0.3); background: rgba(201,168,76,0.08); color: #c9a84c; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; }
         .pd-topbar-shortcut-btn:active { background: rgba(201,168,76,0.2); }
         .tab-nav {
-          position: fixed; top: 0; bottom: 0; left: 0; z-index: 60; width: 264px; height: 100vh;
-          background: #0a0f1e; padding: 20px 0 0; overflow-y: auto; box-shadow: 4px 0 24px rgba(0,0,0,0.4);
+          position: fixed; top: 0; bottom: 0; left: 0; z-index: 60; width: 264px; height: 100vh; height: 100dvh;
+          background: #0a0f1e; padding: 20px 0 0; overflow: hidden; box-shadow: 4px 0 24px rgba(0,0,0,0.4);
           transform: translateX(-100%); transition: transform .25s ease;
         }
         .tab-nav.pd-open { transform: translateX(0); }
@@ -1021,17 +1048,85 @@ export default function ProviderDashboardPage() {
     const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFzZnB6bHZ1Y3F6bWpsZHNod3dkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI5ODM1MzIsImV4cCI6MjA4ODU1OTUzMn0.9mBlP8-0l9jotex_UkX7Ba8ZodYtailaxoK_RIy3Kq8';
 
     // ── Tab switching ────────────────────────────────────────────
+    // ── お客様を選ぶ欄（2026-12-04：全員が並ぶプルダウンから選ぶ形をやめ、名前の一部・電話番号・会員番号で探す形にそろえる）──
+    // 元の <select> は残して値の受け渡しに使い（既存の保存処理はそのまま）、見た目だけ検索欄に置き換える。
+    // 候補にはお名前のほかに会員番号・電話番号・最終来店日を出し、同じお名前の方を見分けられるようにする。
+    const pdCustHint = r => [r.member_number != null ? `会員番号 No.${r.member_number}` : '', r.phone || r.maskedPhone || '', r.last_visit ? `最終来店 ${String(r.last_visit).slice(0, 10)}` : ''].filter(Boolean).join('・');
+    window.__pdCustHint = pdCustHint;
+    let pdCustPool = null, pdCustPoolAt = 0;
+    async function pdLoadCustPool() {
+      if (pdCustPool && Date.now() - pdCustPoolAt < 60000) return pdCustPool;
+      const h = { Authorization: `Bearer ${getSupabaseToken()}` };
+      const [r1, r2] = await Promise.all([fetch('/api/provider/customers?scope=all', { headers: h }), fetch('/api/provider/customers/manual', { headers: h })]);
+      const mem = r1.ok ? await r1.json() : []; const man = r2.ok ? await r2.json() : [];
+      const seen = new Set();
+      pdCustPool = mem.filter(c => c.user_id && !seen.has(c.user_id) && seen.add(c.user_id)).map(c => ({ value: c.user_id, name: c.customer_name || 'お客様', phone: c.phone || '', member_number: c.member_number, last_visit: c.last_visit }))
+        .concat(man.filter(m => !m.linked_user_id).map(m => ({ value: `m:${m.id}`, name: m.display_name, phone: m.phone || '', member_number: m.member_number, manual: true })));
+      pdCustPoolAt = Date.now();
+      return pdCustPool;
+    }
+    function pdCustomerPicker(sel, { manual = false } = {}) {
+      if (!sel || sel.dataset.picker) return;
+      sel.dataset.picker = '1';
+      sel.style.display = 'none';
+      const box = document.createElement('div');
+      box.className = 'pd-cpick';
+      box.innerHTML = '<input type="search" class="pd-cpick-q" placeholder="お名前の一部・電話番号・会員番号で探す" autocomplete="off" aria-label="お客様を探す"><div class="pd-cpick-sel" hidden></div><div class="pd-cpick-res" role="listbox"></div>';
+      sel.insertAdjacentElement('beforebegin', box);
+      const q = box.querySelector('.pd-cpick-q'), res = box.querySelector('.pd-cpick-res'), chosen = box.querySelector('.pd-cpick-sel');
+      const norm = v => String(v || '').normalize('NFKC').toLowerCase().replace(/[\s]/g, '');
+      const pick = c => {
+        if (![...sel.options].some(o => o.value === c.value)) sel.insertAdjacentHTML('beforeend', `<option value="${esc(c.value)}">${esc(c.name)}</option>`);
+        sel.value = c.value; sel.dispatchEvent(new Event('change', { bubbles: true }));
+        chosen.hidden = false; chosen.innerHTML = `<b>${esc(c.name)}</b>${c.manual ? '（Fineme未登録）' : ''}<span>${esc(pdCustHint(c))}</span><button type="button">選び直す</button>`;
+        chosen.querySelector('button').addEventListener('click', () => { sel.value = ''; chosen.hidden = true; q.hidden = false; q.value = ''; q.focus(); });
+        q.hidden = true; res.innerHTML = '';
+      };
+      const render = async () => {
+        const kw = norm(q.value), digits = kw.replace(/\D/g, ''), no = kw.replace(/^no\.?/, '');
+        if (!kw) { res.innerHTML = ''; return; }
+        const pool = (await pdLoadCustPool()).filter(c => manual || !c.manual);
+        const list = pool.filter(c => norm(c.name).includes(kw) || (digits.length >= 3 && String(c.phone).replace(/\D/g, '').includes(digits)) || (c.member_number != null && String(c.member_number) === no));
+        res.innerHTML = list.length ? list.slice(0, 20).map((c, i) => `<button type="button" class="pd-cpick-item" data-i="${i}"><b>${esc(c.name)}${c.manual ? '<small>（Fineme未登録）</small>' : ''}</b><span>${esc(pdCustHint(c) || '会員番号・電話・来店の記録なし')}</span></button>`).join('') + (list.length > 20 ? `<p class="pd-cpick-note">ほか${list.length - 20}名。もう少し入れて絞り込んでください</p>` : '') : '<p class="pd-cpick-note">見つかりませんでした</p>';
+        res.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => pick(list[Number(b.dataset.i)])));
+      };
+      let t; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(render, 150); });
+      // 一覧を読み直した時（保存の後など）は、選んだ表示を消す
+      new MutationObserver(() => { if (!sel.value) { chosen.hidden = true; q.hidden = false; } pdCustPool = null; }).observe(sel, { childList: true });
+    }
+    pdCustomerPicker(document.getElementById('pkg-assign-user'), { manual: true });
+    pdCustomerPicker(document.getElementById('ev-invite-user'));
+    pdCustomerPicker(document.getElementById('case-user'));
+
     // ── サイドバーの2階層ナビ（2026-09-12でお指摘：折りたたみ<details>は「どこが開閉
     //    できるのか分かりにくい」）。hacomono同様、左の細いカテゴリー列で選ぶと右側に
     //    そのカテゴリーのタブ一覧が出る2ペイン構成に変更。常に1カテゴリーだけが
     //    アクティブなので状態が曖昧にならない。 ──
     function selectCategory(category) {
       document.querySelectorAll('.pd-rail-btn').forEach(b => b.classList.toggle('active', b.dataset.category === category));
+      const changed = document.querySelector(`.pd-panel-section[data-panel="${category}"]`)?.style.display === 'none';
       document.querySelectorAll('.pd-panel-section').forEach(s => { s.style.display = s.dataset.panel === category ? '' : 'none'; });
+      const panel = document.querySelector('.pd-rail-panel');
+      if (panel && changed) panel.scrollTop = 0;
+      try { syncPanelMore(); } catch {}
     }
     document.querySelectorAll('.pd-rail-btn').forEach(btn => {
       btn.addEventListener('click', () => selectCategory(btn.dataset.category));
     });
+    // サブメニューの続きの手がかり：隠れている項目の数を出し、押すと下へ送る
+    const panelScroll = document.querySelector('.pd-rail-panel');
+    const panelMore = document.getElementById('pd-panel-more');
+    function syncPanelMore() {
+      if (!panelScroll || !panelMore) return;
+      panelMore.hidden = true;
+      const bottom = panelScroll.getBoundingClientRect().bottom;
+      const n = [...panelScroll.querySelectorAll('.tab-btn')].filter(b => b.offsetParent && b.getBoundingClientRect().bottom > bottom + 4).length;
+      if (n) { panelMore.hidden = false; panelMore.textContent = `下にあと${n}項目 ↓`; }
+    }
+    panelMore?.addEventListener('click', () => panelScroll.scrollBy({ top: Math.max(120, panelScroll.clientHeight - 80), behavior: 'smooth' }));
+    panelScroll?.addEventListener('scroll', syncPanelMore, { passive: true });
+    let panelRo = null;
+    if (panelScroll && window.ResizeObserver) { panelRo = new ResizeObserver(() => syncPanelMore()); panelRo.observe(panelScroll); }
     function openGroupFor(tabId) {
       const btn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
       const section = btn?.closest('.pd-panel-section');
@@ -1298,6 +1393,7 @@ export default function ProviderDashboardPage() {
         if (panel) btn.style.display = panel.querySelector('.tab-btn') ? '' : 'none';
       });
       syncFeatureList();
+      try { syncPanelMore(); } catch {}
     };
     // 使い方タブの機能一覧：権限で消えたタブは一覧からも消し、機能設定でオフのタブには「オフ」を付ける
     function syncFeatureList() {
@@ -6109,7 +6205,7 @@ export default function ProviderDashboardPage() {
           if (!rows.length) { memberResultsEl.innerHTML = '<p class="muted" style="font-size:12px;margin:4px 0">見つかりませんでした</p>'; return; }
           memberResultsEl.innerHTML = rows.map(r => `
             <div data-member-pick="${r.id}" data-member-name="${esc(r.name)}" style="padding:6px 8px;border:1px solid rgba(26,20,16,0.1);border-radius:6px;margin-top:4px;cursor:pointer;font-size:12.5px;display:flex;justify-content:space-between;gap:8px">
-              <span>${esc(r.name)}</span><span class="muted">${esc(r.maskedPhone || '')}</span>
+              <span>${esc(r.name)}</span><span class="muted">${esc(window.__pdCustHint(r))}</span>
             </div>
           `).join('');
           memberResultsEl.querySelectorAll('[data-member-pick]').forEach(row => row.addEventListener('click', () => {
@@ -7364,7 +7460,7 @@ export default function ProviderDashboardPage() {
         const [r1, r2] = await Promise.all([fetch('/api/provider/customers?scope=all', { headers: authH() }), fetch('/api/provider/customers/manual', { headers: authH() })]);
         const mem = r1.ok ? await r1.json() : []; const man = r2.ok ? await r2.json() : [];
         const seen = new Set();
-        wizPool = mem.filter(c => c.user_id && !seen.has(c.user_id) && seen.add(c.user_id)).map(c => ({ user_id: c.user_id, name: c.customer_name || 'お客様', phone: c.phone || '', no: c.member_number }))
+        wizPool = mem.filter(c => c.user_id && !seen.has(c.user_id) && seen.add(c.user_id)).map(c => ({ user_id: c.user_id, name: c.customer_name || 'お客様', phone: c.phone || '', no: c.member_number, last: c.last_visit }))
           .concat(man.filter(m => !m.linked_user_id).map(m => ({ manual_id: m.id, name: m.display_name, phone: m.phone || '', no: m.member_number, manual: true })));
         return wizPool;
       }
@@ -8616,7 +8712,7 @@ export default function ProviderDashboardPage() {
       // 顧客管理タブの絞り込みUIとは独立に判定できる（でお報告2026-09-18：「メールの
       // ページ、対象者の絞り込み方が無い」。一斉メール配信タブ自身に絞り込みUIを追加した）。
       // 会員番号（店舗内連番）。表示は0埋め4桁、検索は「12」「0012」「No.12」「#12」のどれでも当たる。
-      function fmtNo(n) { return n == null ? '' : 'No.' + String(n); }
+      function fmtNo(n) { return n == null ? '' : 'No.' + String(n); } // 会員番号の表示（一覧・カルテ・候補で同じ形）
       function matchesCustomer(kw, name, no, phone) {
         if (!kw) return true;
         if ((name || '').toLowerCase().includes(kw)) return true;
@@ -8891,7 +8987,7 @@ export default function ProviderDashboardPage() {
           return;
         }
         buildCustDupMap();
-        listEl.innerHTML = `<div class="fx-list-head"><span>お客様 ${items.length}名</span><span>行を押すとカルテが開きます</span></div>` + items.map(c => custRowHtml(c, !c.user_id)).join(''); // memberはuser_id、manualはid(provider_manual_customers)しか持たない
+        listEl.innerHTML = `<div class="fx-list-head"><span>お客様 ${items.length}名</span><span>No.＝会員番号（お店ごとに自動で付く番号。検索にも使えます）・行を押すとカルテが開きます</span></div>` + items.map(c => custRowHtml(c, !c.user_id)).join(''); // memberはuser_id、manualはid(provider_manual_customers)しか持たない
         bindCustRows(listEl);
       }
 
@@ -8915,29 +9011,36 @@ export default function ProviderDashboardPage() {
       }
       // 同じ方かもしれない「会員」と「Fineme未登録」の行（2026-11-30 再評価：同じ名前・電話番号の方が2行並び、重複にしか見えなかった）。
       // データは勝手にまとめず、行に「同じ方かもしれません」と出す。未登録の方のカルテの「Fineme会員と紐付ける」で1件にまとまる
-      let custDup = { manual: new Map(), member: new Set(), twins: new Map() };
+      let custDup = { manual: new Map(), member: new Map(), twins: new Map() };
       function buildCustDupMap() {
         const digits = v => String(v || '').replace(/\D/g, '');
         const nm = v => String(v || '').replace(/[\s　]/g, '');
         const byPhone = new Map(), byName = new Map();
         allItems.forEach(c => { if (!c.user_id) return; const p = digits(c.phone); if (p.length >= 9) byPhone.set(p, c); const n = nm(c.customer_name); if (n) byName.set(n, c); });
-        const manual = new Map(), member = new Set(), twins = new Map();
+        const manual = new Map(), member = new Map(), twins = new Map();
         // 会員どうし：同じ電話番号（無ければ同じ名前）の会員が2人以上いる時（ログイン方法が違うと、同じ方でも別の会員になることがある）
         const groups = new Map();
         allItems.forEach(c => { if (!c.user_id) return; const p = digits(c.phone); const k = p.length >= 9 ? `p:${p}` : nm(c.customer_name) ? `n:${nm(c.customer_name)}` : null; if (k) (groups.get(k) || groups.set(k, []).get(k)).push(c); });
-        groups.forEach(list => { if (list.length < 2) return; list.forEach(c => twins.set(c.user_id, list.filter(o => o.user_id !== c.user_id).map(o => (o.member_number != null ? fmtNo(o.member_number) : o.customer_name)).join('・'))); });
+        groups.forEach(list => { if (new Set(list.map(c => c.user_id)).size < 2) return; list.forEach(c => twins.set(c.user_id, [...new Map(list.filter(o => o.user_id !== c.user_id).map(o => [o.user_id, o])).values()])); });
         try {
           manualItems.filter(m => !m.linked_user_id).forEach(m => {
             const p = digits(m.phone);
             const hit = (p.length >= 9 && byPhone.get(p)) || byName.get(nm(m.display_name));
-            if (hit) { manual.set(m.id, hit.customer_name); member.add(hit.user_id); }
+            if (hit) { manual.set(m.id, hit); member.set(hit.user_id, m.id); }
           });
         } catch {}
         custDup = { manual, member, twins };
       }
+      // 連携の状態（2026-12-04 実地調査：一覧で判別できなかった）。FinemeアカウントとLINEを、いつも同じ位置に並べて出す
+      function linkStateHtml(c, isManual) {
+        const fineme = isManual ? ['未', 'Finemeに登録していないお客様です。カルテ・予約はそのまま使えます'] : c.account_placeholder ? ['未', 'お店で作ったお客様の記録です（回数券などはここに入っています）。お客様ご本人はまだFinemeを使っていません'] : ['済', 'お客様ご本人のFinemeアカウントとつながっています'];
+        const line = !isManual && c.line_store ? ['済', 'お店の公式LINEと連携済みです'] : !isManual && c.line_any ? ['未', 'お店の公式LINEとはまだ連携していません（Fineme公式LINEで連絡できます）'] : ['未', 'お店の公式LINEとはまだ連携していません'];
+        const chip = (label, [st, title]) => `<span class="fx-link${st === '済' ? ' is-on' : ''}" title="${esc(title)}">${label}<b>${st}</b></span>`;
+        return `<span class="fx-links">${chip('Fineme', fineme)}${chip('お店のLINE', line)}${!isManual && !c.line_store && c.line_any ? '<span class="fx-link" title="Fineme公式LINEで連絡できます">Fineme公式LINE<b>可</b></span>' : ''}</span>`;
+      }
       function custRowHtml(c, isManual) {
         const name = isManual ? c.display_name : c.customer_name;
-        const dupName = isManual ? custDup.manual.get(c.id) : (custDup.member.has(c.user_id) ? true : null);
+        const dup = isManual ? custDup.manual.get(c.id) : custDup.member.get(c.user_id);
         const twin = isManual ? null : custDup.twins.get(c.user_id);
         const ds = isManual ? null : daysSince(c.last_visit);
         const sub = (isManual
@@ -8949,14 +9052,13 @@ export default function ProviderDashboardPage() {
             <span class="fx-cust-main">
               <span class="fx-cust-name">${c.member_number != null ? `<span class="fx-cust-no">${fmtNo(c.member_number)}</span>` : ''}${esc(name)}</span>
               <span class="fx-cust-sub">${esc(sub)}</span>
-              ${dupName ? `<span class="fx-cust-sub" style="color:#92400e">${isManual ? `Fineme会員の「${esc(dupName)}」さんと同じ方かもしれません。カルテの「Fineme会員と紐付ける」で1件にまとまります` : '同じ方かもしれないFineme未登録の行があります（そちらのカルテから紐付けると1件にまとまります）'}</span>` : ''}
-              ${twin ? `<span class="fx-cust-sub" style="color:#92400e">同じ名前・電話番号の会員がもう1人います（${esc(twin)}）。ログインの方法が違うと、同じ方でも別の会員になります</span>` : ''}
+              ${dup ? `<span class="fx-cust-sub fx-dup">${isManual ? `Fineme会員の「${esc(dup.customer_name)}」さんと同じ方かもしれません` : '同じ方かもしれないFineme未登録の行があります'}<button type="button" class="fx-dup-btn" data-cust-dup="${isManual ? `link:${c.id}:${dup.user_id}` : `link:${dup}:${c.user_id}`}">確かめて紐付ける</button></span>` : ''}
+              ${twin ? `<span class="fx-cust-sub fx-dup">同じ名前・電話番号の会員がもう1人います（${esc(twin.map(o => (o.member_number != null ? fmtNo(o.member_number) : o.customer_name)).join('・'))}）<button type="button" class="fx-dup-btn" data-cust-dup="merge:${c.user_id}:${twin[0].user_id}">確かめてまとめる</button></span>` : ''}
               ${labelChipsHtml(c, isManual)}
             </span>
             <span class="fx-cust-right">
-              ${isManual ? '<span class="fx-chip fx-chip-quiet" title="Fineme（お客様用アプリ）に登録していないお客様です。カルテ・予約・回数券はそのまま使えます">Fineme未登録</span>' : custChipHtml(c)}
-              ${/* LINEの連携状態（2026-11-30 再評価：AIコンサルの「LINEでつながっている方 N人」を一覧で確かめられるように。絞り込み「LINE」と同じ区分） */''}
-              ${isManual ? '' : c.line_store ? '<span class="fx-chip fx-chip-quiet" title="お店の公式LINEと連携済み（AIコンサルの「お店のLINEでつながっているお客様」に入ります）">お店のLINE</span>' : c.line_any ? '<span class="fx-chip fx-chip-quiet" title="Fineme公式LINEで連絡できます（お店のLINEとはまだつながっていません）">LINE</span>' : ''}
+              ${isManual ? '' : custChipHtml(c)}
+              ${linkStateHtml(c, isManual)}
               ${isManual ? '' : `<button type="button" class="${needsNudge(c) ? 'fx-pill-gold' : 'fx-pill'}" data-cust-nudge="${c.user_id}">声かけ</button>`}
             </span>
           </div>`;
@@ -8964,6 +9066,12 @@ export default function ProviderDashboardPage() {
       function bindCustRows(root) {
         // 行のタップ処理（bindTapHandler）がtouchendでpreventDefaultするため、行内の声かけボタンも行側で受ける
         root.querySelectorAll('[data-cust-open]').forEach(row => bindTapHandler(row, (e) => {
+          const dupBtn = e?.target?.closest?.('[data-cust-dup]');
+          if (dupBtn) {
+            const [kind, a, b] = dupBtn.dataset.custDup.split(':');
+            if (kind === 'link') startLink(a, b); else startMerge(a, b);
+            return;
+          }
           const nudgeBtn = e?.target?.closest?.('[data-cust-nudge]');
           if (nudgeBtn) { openNudgeFor(nudgeBtn.dataset.custNudge); return; }
           openCustomerModal(row.dataset.custOpen, row.dataset.custType);
@@ -9470,6 +9578,7 @@ export default function ProviderDashboardPage() {
         applyPostureGating();
         custModalMemberSection.style.display = '';
         custModalManualSection.style.display = 'none';
+        custModalEl.dataset.ctype = 'member';
 
         if (c) {
           const def = ALL_AXES[c.axis];
@@ -9478,7 +9587,8 @@ export default function ProviderDashboardPage() {
           setCustHead(c.customer_name, [`来店 ${c.visitCount ?? 0}回`, staffList.find(s => s.id === c.assignedStaffId)?.name ? `担当 ${staffList.find(s => s.id === c.assignedStaffId).name}` : ''].filter(Boolean).join('｜'));
           custModalBadgesEl.innerHTML = `
             ${custChipHtml(c)}
-            ${c.member_number != null ? `<span class="fx-chip fx-chip-quiet">会員番号 ${c.member_number}</span>` : ''}
+            ${linkStateHtml(c, false)}
+            ${c.member_number != null ? `<span class="fx-chip fx-chip-quiet" title="お店ごとに自動で付く番号です。メンバー一覧の検索にも使えます">会員番号 ${fmtNo(c.member_number)}</span>` : ''}
             ${c.axis ? `<span class="fx-chip fx-chip-quiet">${axisLabel}</span>` : '<span class="fx-chip fx-chip-quiet">New Me Log未連携</span>'}
             ${c.meScanType?.fullName ? `<span class="fx-chip fx-chip-quiet" title="Me Scanタイプ">${esc(c.meScanType.fullName)}</span>` : c.meScanDone ? '<span class="fx-chip fx-chip-quiet">Me Scan済</span>' : ''}
             ${c.mirror?.visualTier ? `<span class="fx-chip fx-chip-quiet">Mirror：${esc(c.mirror.visualTier)}</span>` : ''}
@@ -9550,11 +9660,13 @@ export default function ProviderDashboardPage() {
         applyPostureGating();
         custModalMemberSection.style.display = 'none';
         custModalManualSection.style.display = '';
+        custModalEl.dataset.ctype = 'manual';
         custModalNameEl.textContent = m.display_name;
         custModalBadgesEl.innerHTML = (m.member_number != null ? `<span style="font-size:11px;font-weight:700;padding:2px 8px;background:#f3f4f6;color:#374151;border-radius:99px;">会員番号 ${m.member_number}</span> ` : '') + '<span style="font-size:11px;font-weight:700;padding:2px 8px;background:#fef3c7;color:#92400e;border-radius:99px;">非会員</span>';
-        custModalInfoEl.textContent = 'Finemeに登録していないお客様のカルテです。会員だと分かった場合は下の「会員と紐付ける」で紐付けると、記録が引き継がれます。';
+        custModalInfoEl.textContent = 'Finemeに登録していないお客様のカルテです。お客様がFinemeを使い始めたら、下の「Fineme会員と紐付ける」で1件にまとめられます。';
         custModalManualMemoTa.value = m.memo || '';
         custModalLinkSearch.value = '';
+        try { buildCustDupMap(); } catch {}
         renderLinkResults();
         custModalManualAddForm.style.display = 'none'; custModalManualAddForm.innerHTML = ''; custModalManualAddForm.dataset.built = '';
         custModalManualHistoryEl.style.display = 'none'; custModalManualHistoryEl.innerHTML = ''; custModalManualHistoryEl.dataset.built = '';
@@ -9568,35 +9680,147 @@ export default function ProviderDashboardPage() {
       function renderLinkResults() {
         if (!custModalLinkResults) return;
         const kw = (custModalLinkSearch?.value || '').trim().toLowerCase();
-        if (!kw) { custModalLinkResults.innerHTML = '<p class="muted" style="font-size:12px;margin:0;">名前または会員番号を入力すると、該当する会員が表示されます。</p>'; return; }
-        const members = [...new Map(allItems.map(c => [c.user_id, c])).values()].filter(c => matchesCustomer(kw, c.customer_name, c.member_number));
+        const dupHit = currentCustType === 'manual' ? custDup.manual.get(currentCustUid) : null;
+        if (!kw && !dupHit) { custModalLinkResults.innerHTML = '<p class="muted" style="font-size:12px;margin:0;">名前または会員番号を入力すると、該当する会員が表示されます。出てこない時は、お客様にLINE連携のQRコードからFinemeに登録してもらってください（ステップ2）。</p>'; return; }
+        const members = kw ? [...new Map(allItems.map(c => [c.user_id, c])).values()].filter(c => matchesCustomer(kw, c.customer_name, c.member_number, c.phone)) : [dupHit];
         if (!members.length) { custModalLinkResults.innerHTML = '<p class="muted" style="font-size:12px;margin:0;">該当する会員はいません。</p>'; return; }
         const shown = members.slice(0, 8);
         custModalLinkResults.innerHTML = shown.map(c => `
           <button type="button" data-link-uid="${esc(c.user_id)}" style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 10px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;color:#1a1410;font-size:13px;margin-bottom:6px;cursor:pointer;">
             <span style="font-size:11px;color:#9a8f85;min-width:56px;">${c.member_number != null ? fmtNo(c.member_number) : ''}</span>
-            <span style="flex:1;font-weight:700;">${esc(c.customer_name)}</span>
-            <span style="font-size:11px;color:#2563eb;font-weight:700;">紐付ける</span>
+            <span style="flex:1;font-weight:700;">${esc(c.customer_name)}${kw ? '' : '<span style="font-weight:400;color:#92400e;font-size:11.5px"> 同じ方かもしれません</span>'}<span style="display:block;font-weight:400;font-size:11.5px;color:#6b7280">${esc([c.phone, c.last_visit ? `最終来店 ${String(c.last_visit).slice(0, 10)}` : '来店記録なし'].filter(Boolean).join('・'))}</span></span>
+            ${linkStateHtml(c, false)}
+            <span style="font-size:11px;color:#2563eb;font-weight:700;">内容を確かめて紐付ける</span>
           </button>`).join('') + (members.length > shown.length ? `<p class="muted" style="font-size:12px;margin:0;">他${members.length - shown.length}名。さらに絞り込んでください。</p>` : '');
         custModalLinkResults.querySelectorAll('[data-link-uid]').forEach(btn => {
-          btn.addEventListener('click', () => linkManualToMember(btn.dataset.linkUid, members.find(c => c.user_id === btn.dataset.linkUid)?.customer_name));
+          btn.addEventListener('click', () => linkManualToMember(btn.dataset.linkUid));
         });
       }
       custModalLinkSearch?.addEventListener('input', renderLinkResults);
+      custModalEl?.querySelector('[data-cust-close]')?.addEventListener('click', () => { custModalEl.style.display = 'none'; });
 
-      async function linkManualToMember(userId, name) {
+      async function linkManualToMember(userId) {
         if (!currentCustUid || currentCustType !== 'manual' || !userId) return;
-        if (!confirm(`「${name || 'この会員'}」と紐付けます。よろしいですか？（後から取り消せません）`)) return;
-        const res = await fetch(`/api/provider/customers/manual/${currentCustUid}/link`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ user_id: userId }) });
-        if (res.ok) {
-          showToast('紐付けました。以降このお客様のカルテに記録が引き継がれます');
+        await startLink(currentCustUid, userId);
+      }
+
+      // 引き継がれる内容を見せて確かめるダイアログ（2026-12-04 実店舗の声：紐付けると回数券・カルテがどうなるか分からず押せない）
+      const RES_STATUS = { pending: '承認待ち', approved: '確定', counter_proposed: '日時の提案中', visited: '来店済み', no_show: '無断キャンセル', rejected: 'お断り', cancelled: 'キャンセル', user_cancelled: 'キャンセル', provider_cancelled: 'キャンセル', expired: '期限切れ' };
+      let linkBusy = false;
+      function inheritDialog({ title, lead, counts, numberNote, notes = [], reservations = [], okLabel }) {
+        return new Promise(resolve => {
+          const esc2 = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+          const ov = document.createElement('div');
+          ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', title);
+          ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px';
+          ov.innerHTML = `<div style="background:#fff;color:#111;border-radius:14px;max-width:480px;width:100%;max-height:88vh;overflow:auto;padding:20px 20px 16px;box-shadow:0 12px 40px rgba(0,0,0,.35)">
+            <h3 style="margin:0 0 6px;font-size:16px;color:#111">${esc2(title)}</h3>
+            <p style="margin:0 0 12px;font-size:13px;line-height:1.7;color:#333">${esc2(lead)}</p>
+            <p style="margin:0 0 4px;font-size:13px;font-weight:800;color:#111">引き継がれる内容</p>
+            ${counts.map(([k, v]) => `<div style="display:flex;gap:12px;padding:6px 0;border-top:1px solid #e5e5e5;font-size:13px"><span style="flex:1;color:#333">${esc2(k)}</span><b style="color:#111">${esc2(v)}</b></div>`).join('')}
+            ${numberNote ? `<p style="margin:8px 0 0;font-size:12.5px;line-height:1.7;color:#333">${esc2(numberNote)}</p>` : ''}
+            ${reservations.length ? `<p style="margin:14px 0 4px;font-size:13px;font-weight:800;color:#111">このお客様の予約（${reservations.length}件）</p>
+              <p style="margin:0 0 6px;font-size:12px;line-height:1.7;color:#444">お名前か電話番号が同じ、手で入れた予約です。このお客様の予約だけにチェックを付けてください。チェックした予約は会員に付き、お客様ご本人にも見えるようになります（これからの予約はお知らせの対象にもなります）。チェックしない予約も消えません。</p>
+              <div style="max-height:220px;overflow:auto;border:1px solid #e5e5e5;border-radius:8px">${reservations.map(r => `<label style="display:flex;gap:10px;align-items:center;padding:8px 10px;border-top:1px solid #f1f1f1;font-size:12.5px;color:#111;cursor:pointer"><input type="checkbox" data-res="${esc2(r.id)}" ${r.checked ? 'checked' : ''} style="width:16px;height:16px;margin:0"><span style="flex:1">${esc2([r.date, r.time, r.menu].filter(Boolean).join(' '))}<span style="color:#555"> ${esc2(RES_STATUS[r.status] || '')}・${r.by === 'phone' ? '電話番号が一致' : 'お名前が一致'}</span></span></label>`).join('')}</div>` : ''}
+            ${notes.map(n => `<p style="margin:10px 0 0;font-size:12.5px;line-height:1.7;color:#333">${esc2(n)}</p>`).join('')}
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap">
+              <button type="button" data-x="no" style="padding:9px 16px;border-radius:8px;border:1.5px solid #111;background:#fff;color:#111;font-weight:700;cursor:pointer">やめる</button>
+              <button type="button" data-x="ok" style="padding:9px 18px;border-radius:8px;border:1.5px solid #111;background:#111;color:#fff;font-weight:700;cursor:pointer">${esc2(okLabel)}</button>
+            </div></div>`;
+          const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
+          const done = v => { document.removeEventListener('keydown', onKey, true); ov.remove(); resolve(v); };
+          ov.querySelector('[data-x="no"]').addEventListener('click', () => done(null));
+          ov.querySelector('[data-x="ok"]').addEventListener('click', () => done({ reservations: [...ov.querySelectorAll('[data-res]:checked')].map(i => i.dataset.res) }));
+          document.addEventListener('keydown', onKey, true);
+          document.body.appendChild(ov);
+          ov.querySelector('[data-x="no"]').focus();
+        });
+      }
+      const numberNoteOf = n => (n?.manual != null && n?.member != null ? `会員番号は会員側の ${fmtNo(n.member)} を使います（${fmtNo(n.manual)} は使わなくなります）。` : n?.manual != null ? `会員番号 ${fmtNo(n.manual)} はそのまま引き継がれます。` : '');
+
+      // Fineme未登録のお客様 → 会員（ステップ3）
+      async function startLink(manualId, userId) {
+        if (linkBusy) return;
+        linkBusy = true;
+        try {
+          const r = await fetch(`/api/provider/customers/manual/${manualId}/link?user_id=${encodeURIComponent(userId)}`, { headers: authHeaders() });
+          const p = await r.json().catch(() => ({}));
+          if (!r.ok) { showToast(p.error || '内容を確かめられませんでした'); return; }
+          const member = allItems.find(c => c.user_id === userId);
+          const c = p.counts;
+          const yes = b => (b ? 'あり' : 'なし');
+          const ans = await inheritDialog({
+            title: `「${p.name}」さんを会員「${member?.customer_name || 'この会員'}」さんと紐付けますか？`,
+            lead: '2件が1件にまとまります。記録は消えません。別の方と紐付けると、その方に予約などが見えてしまうため、ご本人かどうかを確かめてください。紐付けは取り消せません。',
+            counts: [['カルテ', `${c.karte}件`], ...(c.posture ? [['姿勢分析', `${c.posture}件`]] : []), ...(c.health ? [['健診アドバイス', `${c.health}件`]] : []), ['契約書', `${c.documents}件`], ...(c.invoices ? [['請求', `${c.invoices}件（請求の画面にそのまま残ります）`]] : []), ...(c.pos ? [['お会計（POS）', `${c.pos}件`]] : []), ['基本情報（電話・住所など）', yes(c.profile)], ['メモ', yes(c.memo)], ['タイプ・タグ', yes(c.labels)], ['回数券・チケット', '会員側の分がそのまま残ります'], ['予約', p.reservations.length ? '下でチェックした分' : '0件']],
+            numberNote: numberNoteOf(p.member_number),
+            notes: ['会員側にすでに入っている情報は上書きしません。電話番号などが違う時は、違っていた方の値をメモに残します。', '月額プラン・カードの登録・ロッカーは会員側のまま変わりません。'],
+            reservations: p.reservations, okLabel: '紐付ける',
+          });
+          if (!ans) return;
+          const res = await fetch(`/api/provider/customers/manual/${manualId}/link`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ user_id: userId, reservation_ids: ans.reservations }) });
+          const d = await res.json().catch(() => ({}));
+          if (!res.ok) { showToast(d.error || '紐付けできませんでした'); return; }
+          showToast('紐付けました。記録は会員のカルテで見られます');
           custModalEl.style.display = 'none';
           await loadManualCustomers();
           await loadAll();
-        } else {
-          const d = await res.json().catch(() => ({})); showToast('エラー: ' + (d.error || '不明'));
-        }
+          openCustomerModal(userId, 'member', member?.customer_name);
+        } catch { showToast('通信エラーが発生しました'); } finally { linkBusy = false; }
       }
+
+      // 会員が2行ある時：お店が作っただけのアカウント → お客様ご本人のアカウント
+      async function startMerge(a, b) {
+        if (linkBusy) return;
+        linkBusy = true;
+        try {
+          const ca = allItems.find(c => c.user_id === a), cb = allItems.find(c => c.user_id === b);
+          const from = ca?.account_placeholder ? a : cb?.account_placeholder ? b : null;
+          const into = from === a ? b : a;
+          const intoC = from === a ? cb : ca;
+          if (!from || intoC?.account_placeholder) {
+            const hide = await window.pdConfirm({
+              title: from ? 'まだ、まとめられません' : 'この2人は、お店ではまとめられません',
+              lines: from
+                ? ['どちらもお店で作った記録で、お客様ご本人のFinemeアカウントがまだありません。', 'お客様にLINE連携のQRコードから登録してもらうと、そのアカウントにまとめられるようになります。']
+                : ['どちらもお客様ご本人がログインして使っているアカウントです（LINEとメールなど、ログインの方法が違うと別の会員になります）。', '別の方のものだった時に記録や予約が見えてしまうため、お店の操作ではまとめられません。お客様に、いつも使うログインの方法を確かめてください。', '使っていない方の行は、一覧に出さないようにできます（記録は消えません）。押した行を非表示にします。'],
+              okLabel: from ? 'LINE連携を開く' : 'この行を一覧で非表示にする', cancelLabel: '閉じる',
+            });
+            if (hide) { if (from) document.querySelector('.tab-btn[data-tab="line-channel"]')?.click(); else await hideCustomer({ user_id: a }, ca?.customer_name || 'このお客様'); }
+            return;
+          }
+          const r = await fetch(`/api/provider/customers/${from}/merge?into=${encodeURIComponent(into)}`, { headers: authHeaders() });
+          const p = await r.json().catch(() => ({}));
+          if (!r.ok) { showToast(p.error || '内容を確かめられませんでした'); return; }
+          const c = p.counts;
+          const ans = await inheritDialog({
+            title: `会員「${intoC?.customer_name || ''}」さんの1件にまとめますか？`,
+            lead: `お店で作った記録を、お客様ご本人のFinemeアカウント${intoC?.member_number != null ? `（会員番号 ${fmtNo(intoC.member_number)}）` : ''}へまとめます。別の方とまとめると、その方に予約や回数券が見えてしまうため、ご本人かどうかを確かめてください。取り消せません。`,
+            counts: [['回数券・チケット', `${c.packages}件`], ['予約', `${c.reservations}件`], ['カルテ', `${c.karte}件`], ...(c.posture ? [['姿勢分析', `${c.posture}件`]] : []), ...(c.health ? [['健診アドバイス', `${c.health}件`]] : []), ['契約書', `${c.documents}件`], ['請求', `${c.invoices}件`], ...(c.pos ? [['お会計（POS）', `${c.pos}件`]] : [])],
+            numberNote: numberNoteOf(p.member_number),
+            notes: ['基本情報・メモ・タグも引き継がれます。会員側にすでに入っている情報は上書きせず、違う値はメモに残します。', 'まとめた後、元の行はメンバー一覧から外れます。'],
+            okLabel: 'まとめる',
+          });
+          if (!ans) return;
+          const res = await fetch(`/api/provider/customers/${from}/merge`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ into }) });
+          const d = await res.json().catch(() => ({}));
+          if (!res.ok) { showToast(d.error || 'まとめられませんでした'); return; }
+          showToast('1件にまとめました');
+          await loadManualCustomers();
+          await loadAll();
+        } catch { showToast('通信エラーが発生しました'); } finally { linkBusy = false; }
+      }
+
+      // LINE連携の画面の「ステップ3」から：Fineme未登録のお客様だけに絞って開く
+      const onOpenUnlinked = () => {
+        const k = document.getElementById('cf-kind');
+        if (k) { k.value = 'manual'; k.dispatchEvent(new Event('change', { bubbles: true })); }
+        const p = document.getElementById('cf-panel');
+        if (p) p.hidden = false;
+        render();
+      };
+      window.addEventListener('pd-open-unlinked', onOpenUnlinked);
+      window.__pdOffOpenUnlinked = () => window.removeEventListener('pd-open-unlinked', onOpenUnlinked);
 
       custModalManualDeleteBtn?.addEventListener('click', async () => {
         if (!currentCustUid || currentCustType !== 'manual') return;
@@ -11417,9 +11641,11 @@ export default function ProviderDashboardPage() {
             const data = await res.json();
             if (res.ok) {
               msgEl.style.color = '#059669';
-              msgEl.textContent = `✓ 連携できました（${data.botDisplayName || ''}）`;
+              msgEl.textContent = data.botDisplayName ? `✓ 連携できました（${data.botDisplayName}）` : '✓ 保存しました';
               document.getElementById('lc-channel-token').value = '';
               loadStatus();
+              window.dispatchEvent(new Event('pd-line-progress'));
+              window.dispatchEvent(new Event('pd-setup-refresh'));
             } else {
               msgEl.style.color = '#ef4444';
               msgEl.textContent = data.error || '保存に失敗しました';
@@ -11517,7 +11743,7 @@ export default function ProviderDashboardPage() {
                 <label style="display:flex;align-items:flex-start;gap:10px;padding:12px 14px;background:rgba(26,20,16,0.03);border:1px solid rgba(26,20,16,0.12);border-radius:10px;cursor:${locks[item.key] ? 'default' : 'pointer'};${locks[item.key] ? 'opacity:.6;' : ''}">
                   <input type="checkbox" data-feature-key="${item.key}" ${features[item.key] && !locks[item.key] ? 'checked' : ''} ${locks[item.key] ? 'disabled' : ''} style="margin-top:3px" />
                   <span>
-                    <span style="display:block;font-weight:700;font-size:13.5px;color:rgba(26,20,16,0.9)">${esc(item.label)}${locks[item.key] ? `<span style="margin-left:8px;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:99px;background:rgba(96,165,250,0.18);color:#2f4f8f">${esc(locks[item.key])}プラン以上</span>` : ''}</span>
+                    <span style="display:block;font-weight:700;font-size:13.5px;color:rgba(26,20,16,0.9)">${esc(item.label)}${(() => { const tb = !locks[item.key] && features[item.key] && document.querySelector(`.tab-btn[data-feature="${item.key}"]`); return tb ? `<button type="button" class="btn btn-ghost" data-goto-tab="${tb.dataset.tab}" style="font-size:11px;padding:2px 10px;margin-left:8px">設定画面を開く</button>` : ''; })()}${locks[item.key] ? `<span style="margin-left:8px;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:99px;background:rgba(96,165,250,0.18);color:#2f4f8f">${esc(locks[item.key])}プラン以上</span>` : ''}</span>
                     <span style="display:block;font-size:12px;color:rgba(26,20,16,0.5);margin-top:2px">${esc(item.help)}</span>
                   </span>
                 </label>
@@ -15106,7 +15332,7 @@ export default function ProviderDashboardPage() {
             if (!rows.length) { resultsEl.innerHTML = opts.allowManual ? '' : '<p class="muted" style="font-size:12px;margin:4px 0">見つかりませんでした</p>'; return; }
             resultsEl.innerHTML = rows.map((r, i) => `
               <div data-member-idx="${i}" style="padding:6px 8px;border:1px solid rgba(26,20,16,0.1);border-radius:6px;margin-top:4px;cursor:pointer;font-size:12.5px;display:flex;justify-content:space-between;gap:8px;background:#fff">
-                <span>${esc(r.name)}${r.store_customer ? '' : '<span class="muted">（Fineme会員）</span>'}${!r.id ? '<span class="muted">（非会員）</span>' : ''}</span><span class="muted">${esc(r.maskedPhone || '')}</span>
+                <span>${esc(r.name)}${r.store_customer ? '' : '<span class="muted">（Fineme会員）</span>'}${!r.id ? '<span class="muted">（非会員）</span>' : ''}</span><span class="muted">${esc(window.__pdCustHint(r))}</span>
               </div>
             `).join('');
             resultsEl.querySelectorAll('[data-member-idx]').forEach(row => row.addEventListener('click', () => {
@@ -16634,7 +16860,7 @@ export default function ProviderDashboardPage() {
         const q = ($('pos-cust-q').value || '').trim().toLowerCase();
         const digits = q.replace(/\D/g, '');
         const list = (customerPool || []).filter(c => !q || c.name.toLowerCase().includes(q) || (digits.length >= 3 && String(c.phone).replace(/\D/g, '').includes(digits)) || (c.no != null && String(c.no) === q)).slice(0, 30);
-        $('pos-cust-results').innerHTML = list.length ? list.map((c, i) => `<button type="button" class="pos-cust-item" data-pick="${i}"><b>${esc(c.name)}</b><span>${c.manual ? 'お店で登録' : 'Finemeアカウント'}${c.phone ? `・${esc(c.phone)}` : ''}</span></button>`).join('') : '<p style="font-size:12.5px;margin:0">該当するお客様がいません。</p>';
+        $('pos-cust-results').innerHTML = list.length ? list.map((c, i) => `<button type="button" class="pos-cust-item" data-pick="${i}"><b>${esc(c.name)}</b><span>${c.no != null ? `会員番号 No.${c.no}・` : ''}${c.manual ? 'お店で登録' : 'Finemeアカウント'}${c.phone ? `・${esc(c.phone)}` : ''}${c.last ? `・最終来店 ${esc(String(c.last).slice(0, 10))}` : ''}</span></button>`).join('') : '<p style="font-size:12.5px;margin:0">該当するお客様がいません。</p>';
         // 初めての方・体験や単発の方は、その場でお客様として登録して選べる（でお要望 2026-10-30）
         if (q && !digits.length) {
           const nb = document.createElement('button');
@@ -17961,6 +18187,9 @@ export default function ProviderDashboardPage() {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('unhandledrejection', onUnhandledRejection);
       // Clean up window globals
+      panelRo?.disconnect();
+      window.__pdOffOpenUnlinked?.();
+      delete window.__pdOffOpenUnlinked;
       delete window.showToast;
       delete window.approveRequest;
       delete window.rejectRequest;
@@ -18052,7 +18281,7 @@ export default function ProviderDashboardPage() {
                   <button className="tab-btn" data-tab="requests">予約リクエスト <span id="requests-badge" style={{ display: 'none', background: '#ef4444', color: '#fff', borderRadius: '99px', fontSize: '10px', padding: '1px 6px', marginLeft: '4px' }}></span></button>
                   <button className="tab-btn" data-tab="checkin" data-feature="checkin_qr">チェックイン<span className="feature-off-badge" data-feature-badge></span></button>
                   <button className="tab-btn" data-tab="events" data-feature="attendance_confirm">出欠確認<span className="feature-off-badge" data-feature-badge></span></button>
-                  <button className="tab-btn" data-tab="slots" data-feature="instant_booking">予約の受付設定<span className="feature-off-badge" data-feature-badge></span></button>
+                  <button className="tab-btn" data-tab="slots">予約の受付設定</button>
                 </div>
                 <div className="pd-panel-section" data-panel="customer" style={{ display: 'none' }}>
                   <button className="tab-btn" data-tab="customers">メンバー</button>
@@ -18076,7 +18305,7 @@ export default function ProviderDashboardPage() {
                 <div className="pd-panel-section" data-panel="store" style={{ display: 'none' }}>
                   <button className="tab-btn" data-tab="profile">プロフィール</button>
                   <button className="tab-btn" data-tab="business-hours">営業時間</button>
-                  <button className="tab-btn" data-tab="booking-settings" data-feature="instant_booking">予約の受付設定<span className="feature-off-badge" data-feature-badge></span></button>
+                  <button className="tab-btn" data-tab="booking-settings">予約の受付設定</button>
                   <button className="tab-btn" data-tab="resources" data-feature="resource_management">部屋・設備<span className="feature-off-badge" data-feature-badge></span></button>
                   <button className="tab-btn" data-tab="lockers" data-feature="locker_rental">ロッカー管理<span className="feature-off-badge" data-feature-badge></span></button>
                   <button className="tab-btn" data-tab="staff">スタッフ</button>
@@ -18117,6 +18346,7 @@ export default function ProviderDashboardPage() {
                 </div>
                 {/* OFFの機能タブはJS側（機能フラグ振り分け）がここへ移動してくる。空欄でOK。 */}
                 <div className="pd-panel-section" data-panel="hidden" style={{ display: 'none' }}></div>
+                <button type="button" className="pd-panel-more" id="pd-panel-more" hidden>下に続きがあります</button>
               </div>
             </div>
           </div>
@@ -18356,11 +18586,11 @@ export default function ProviderDashboardPage() {
           <div className="card" style={{ padding: '20px', borderColor: '#06c755' }} id="line-connect-card">
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
               <span style={{ fontSize: '22px' }}></span>
-              <h3 style={{ margin: '0', fontSize: '15px' }}>LINE通知を設定する</h3>
+              <h3 style={{ margin: '0', fontSize: '15px' }}>予約の通知を、お店の方のLINEで受け取る</h3>
             </div>
             <p className="muted" style={{ margin: '0 0 14px', fontSize: '13px', lineHeight: '1.6' }}>
               予約リクエストが届いたとき、LINEに通知が届くようになります。<br />
-              ボタンを押してLINEでログインするだけで自動設定されます。
+              ボタンを押してLINEでログインするだけで自動設定されます（お店の公式LINEとお客様をつなぐ設定は「顧客」＞「LINE連携」です）。
             </p>
             <div id="line-connect-status">
               <a id="line-connect-btn" href="#" className="btn" style={{ background: '#06c755', color: '#fff', border: 'none', fontSize: '14px', display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 20px', borderRadius: '10px' }}>
@@ -20040,7 +20270,7 @@ export default function ProviderDashboardPage() {
           <div className="card" style={{ padding: '16px 24px', marginBottom: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap', marginBottom: '10px' }}>
               <h2 style={{ margin: 0, fontSize: '15px' }}>＋ お客様を追加</h2>
-              <span className="muted" style={{ fontSize: '12px' }}>Finemeに登録していないお客様も一覧に並びます。後から会員と分かったら、お客様を開いて「会員と紐付ける」で記録を引き継げます。</span>
+              <span className="muted" style={{ fontSize: '12px' }}>Finemeに登録していないお客様も一覧に並びます。お客様がFinemeを使い始めたら、お客様を開いて「Fineme会員と紐付ける」（LINE連携のステップ3）で1件にまとめられます。カルテ・メモ・基本情報はそのまま引き継がれ、予約は選んで引き継げます。</span>
             </div>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               <input id="manual-name-input" type="text" placeholder="お客様のお名前" style={{ flex: '1 1 160px', padding: '10px 12px', border: '1.5px solid rgba(26,20,16,0.2)', borderRadius: '10px', background: 'rgba(26,20,16,0.04)', color: '#1a1410' }} />
@@ -20152,6 +20382,7 @@ export default function ProviderDashboardPage() {
 
             {/* 会員（New Me Log紐づき）用セクション */}
             <div id="cust-modal-member-section">
+              <p className="cust-grp">連絡・担当</p>
               <div className="cluster" style={{ gap: '8px', alignItems: 'center', marginBottom: '12px' }}>
                 <button type="button" className="fx-pill-gold" id="cust-modal-nudge-btn">声かけメッセージを送る</button>
                 <select id="cust-modal-assign-select" style={{ fontSize: '12px', padding: '5px 8px', border: '1px solid #e5e7eb', borderRadius: '8px' }}></select>
@@ -20160,7 +20391,8 @@ export default function ProviderDashboardPage() {
               <textarea id="cust-modal-note-textarea" style={{ width: '100%', minHeight: '60px', fontSize: '13px', padding: '8px', border: '1px solid #e5e7eb', borderRadius: '8px', boxSizing: 'border-box' }} placeholder="読み込み中…" disabled></textarea>
               <button type="button" className="btn" id="cust-modal-note-save-btn" style={{ fontSize: '12px', padding: '5px 10px', marginTop: '6px' }} disabled>保存する</button>
               <div id="cust-modal-latest" className="fx-latest"></div>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #f3f4f6' }}>
+              <p className="cust-grp" style={{ marginTop: '14px' }}>カルテ</p>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 <button type="button" className="fx-pill-gold" id="cust-modal-add-toggle">＋ カルテを書く</button>
                 <button type="button" className="fx-pill" id="cust-modal-history-toggle">これまでのカルテ</button>
                 <button type="button" className="fx-pill" id="cust-modal-insight-btn">AIに傾向を聞く</button>
@@ -20173,6 +20405,7 @@ export default function ProviderDashboardPage() {
                   カルテと同じ「開いたら既読フォームが下に開く」操作感で統一する。 */}
               <div id="cust-modal-posture-section" style={{ display: 'none', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #f3f4f6' }}>
                 <div id="cust-modal-posture-controls">
+                  <p className="cust-grp">AI姿勢分析</p>
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     <button type="button" className="fx-pill" id="cust-modal-posture-add-toggle">姿勢分析を記録</button>
                     <button type="button" className="fx-pill" id="cust-modal-posture-history-toggle">姿勢分析を見る</button>
@@ -20187,6 +20420,7 @@ export default function ProviderDashboardPage() {
                   フラグでON/OFF。姿勢分析と同じ操作感で統一する）。 */}
               <div id="cust-modal-health-section" style={{ display: 'none', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #f3f4f6' }}>
                 <div id="cust-modal-health-controls">
+                  <p className="cust-grp">AI健診アドバイス</p>
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     <button type="button" className="fx-pill" id="cust-modal-health-add-toggle">健診アドバイスを記録</button>
                     <button type="button" className="fx-pill" id="cust-modal-health-history-toggle">健診アドバイスを見る</button>
@@ -20196,26 +20430,26 @@ export default function ProviderDashboardPage() {
                 </div>
                 <p id="cust-modal-health-upsell" className="muted" style={{ display: 'none', fontSize: '12px', margin: '0' }}>AIカルテ（AI姿勢分析・AI健診アドバイス）はプレミアムプラン（¥10,000/月）限定です。AI健診アドバイスは、健診の結果写真から生活習慣のアドバイスを記録できます。<a href="/provider/billing" style={{ color: '#c9a84c', fontWeight: '700' }}>プランをアップグレード</a>すると使えるようになります。</p>
               </div>
-              <div style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid #f3f4f6', display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '6px' }}>
-                <button type="button" className="btn btn-ghost" id="cust-modal-card-link-btn" style={{ fontSize: '12px', padding: '6px 12px', marginRight: 'auto' }}>カード登録のURLを送る</button>
-                <button type="button" className="btn btn-ghost" id="cust-modal-member-hide-btn" style={{ fontSize: '12px', padding: '6px 12px', marginRight: '8px' }}>一覧で非表示にする</button>
-                <button type="button" className="btn btn-ghost" id="cust-modal-member-remove-btn" style={{ fontSize: '12px', padding: '6px 12px', color: '#b91c1c' }}>メンバーから削除</button>
-              </div>
             </div>
 
             {/* 非会員（Fineme未登録）用セクション（でお要望2026-09-12：一覧を統合したため
                 ポップアップ側でも同じ場所から操作できるようにする） */}
             <div id="cust-modal-manual-section" style={{ display: 'none' }}>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '12px' }}>
-                {/* 削除・非表示は下の端へ離した（2026-11-30 初回利用評価：「会員と紐付ける」のすぐ隣にあって押し間違えそうだった） */}
-                <label className="muted" style={{ fontSize: '12px' }} htmlFor="cust-modal-link-search">Fineme会員と紐付ける：</label>
-                <input id="cust-modal-link-search" type="text" placeholder="会員の名前・会員番号で検索" autoComplete="off" style={{ flex: '1 1 160px', fontSize: '13px', padding: '6px 10px', border: '1px solid #e5e7eb', borderRadius: '8px' }} />
+              <div className="cust-link-box">
+                <p className="cust-grp" style={{ margin: 0 }}>LINE連携のステップ3：Fineme会員と紐付ける</p>
+                <p style={{ margin: 0, fontSize: '12.5px', lineHeight: 1.75 }}>カルテ・姿勢分析・契約書・メモ・タグ・基本情報・お会計はそのまま引き継がれ、会員側のカルテで見られます。予約は、このお客様のものを選んで引き継げます。会員側の回数券・月額プラン・入力済みの情報は変わりません。紐付ける前に、引き継がれる件数を確かめられます。</p>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <label className="muted" style={{ fontSize: '12px' }} htmlFor="cust-modal-link-search">紐付ける会員：</label>
+                  <input id="cust-modal-link-search" type="text" placeholder="会員の名前・会員番号で検索" autoComplete="off" style={{ flex: '1 1 160px', fontSize: '13px', padding: '6px 10px', border: '1px solid #e5e7eb', borderRadius: '8px' }} />
+                </div>
+                <div id="cust-modal-link-results"></div>
+                <button type="button" className="btn btn-ghost" data-goto-tab="line-channel" data-cust-close style={{ fontSize: '12px', padding: '5px 12px', justifySelf: 'start' }}>お客様用のQRコード（ステップ2）を開く</button>
               </div>
-              <div id="cust-modal-link-results" style={{ marginBottom: '12px' }}></div>
               <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#6b7280', marginBottom: '4px' }}>お客様についてのメモ（好み・気をつけること。来店ごとの記録は下の「カルテを書く」へ）</label>
               <textarea id="cust-modal-manual-memo-textarea" style={{ width: '100%', minHeight: '60px', fontSize: '13px', padding: '8px', border: '1px solid #e5e7eb', borderRadius: '8px', boxSizing: 'border-box' }} placeholder="要望・使った薬剤・注意点など"></textarea>
               <button type="button" className="btn" id="cust-modal-manual-save-btn" style={{ fontSize: '12px', padding: '5px 10px', marginTop: '6px' }}>保存する</button>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #f3f4f6' }}>
+              <p className="cust-grp" style={{ marginTop: '14px' }}>カルテ</p>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 <button type="button" className="fx-pill-gold" id="cust-modal-manual-add-toggle">＋ カルテを書く</button>
                 <button type="button" className="fx-pill" id="cust-modal-manual-history-toggle">これまでのカルテ</button>
               </div>
@@ -20224,6 +20458,7 @@ export default function ProviderDashboardPage() {
 
               <div id="cust-modal-manual-posture-section" style={{ display: 'none', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #f3f4f6' }}>
                 <div id="cust-modal-manual-posture-controls">
+                  <p className="cust-grp">AI姿勢分析</p>
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     <button type="button" className="fx-pill" id="cust-modal-manual-posture-add-toggle">姿勢分析を記録</button>
                     <button type="button" className="fx-pill" id="cust-modal-manual-posture-history-toggle">姿勢分析を見る</button>
@@ -20236,6 +20471,7 @@ export default function ProviderDashboardPage() {
 
               <div id="cust-modal-manual-health-section" style={{ display: 'none', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #f3f4f6' }}>
                 <div id="cust-modal-manual-health-controls">
+                  <p className="cust-grp">AI健診アドバイス</p>
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     <button type="button" className="fx-pill" id="cust-modal-manual-health-add-toggle">健診アドバイスを記録</button>
                     <button type="button" className="fx-pill" id="cust-modal-manual-health-history-toggle">健診アドバイスを見る</button>
@@ -20245,21 +20481,31 @@ export default function ProviderDashboardPage() {
                 </div>
                 <p id="cust-modal-manual-health-upsell" className="muted" style={{ display: 'none', fontSize: '12px', margin: '0' }}>AIカルテ（AI姿勢分析・AI健診アドバイス）はプレミアムプラン（¥10,000/月）限定です。AI健診アドバイスは、健診の結果写真から生活習慣のアドバイスを記録できます。<a href="/provider/billing" style={{ color: '#c9a84c', fontWeight: '700' }}>プランをアップグレード</a>すると使えるようになります。</p>
               </div>
-              <div style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid #f3f4f6', display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '6px' }}>
-                <button type="button" className="btn btn-ghost" id="cust-modal-manual-card-link-btn" style={{ fontSize: '12px', padding: '5px 10px', marginRight: 'auto' }}>カード登録のURLを送る</button>
-                <button type="button" className="btn btn-ghost" id="cust-modal-manual-hide-btn" style={{ fontSize: '12px', padding: '5px 10px' }}>非表示</button>
-                <button type="button" className="btn btn-ghost" id="cust-modal-manual-delete-btn" style={{ fontSize: '12px', padding: '5px 10px', color: '#ef4444' }}>削除</button>
-              </div>
             </div>
 
             {/* 契約書（でお要望2026-10-04）：店舗とお客様が交わした契約書（紙・PDF等）をアップロードして
                 保管し、会員にはマイページから見せる。電子署名はせず「同意の記録」に留める。
                 回数券・会員プラン・入会手続きなど種類を問わず使える。 */}
             <div id="cust-modal-contracts-section" style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #f3f4f6' }}>
-              <button type="button" className="fx-pill" id="cust-modal-contracts-toggle">契約書</button>
-              <button type="button" className="fx-pill" id="cust-modal-invoice-btn" style={{ marginLeft: '6px' }}>請求する</button>
+              <p className="cust-grp">契約・お支払い</p>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button type="button" className="fx-pill" id="cust-modal-contracts-toggle">契約書</button>
+                <button type="button" className="fx-pill" id="cust-modal-invoice-btn">請求する</button>
+                <button type="button" className="fx-pill cust-only-member" id="cust-modal-card-link-btn">カード登録のURLを送る</button>
+                <button type="button" className="fx-pill cust-only-manual" id="cust-modal-manual-card-link-btn">カード登録のURLを送る</button>
+              </div>
               <div id="cust-modal-contracts" style={{ display: 'none', marginTop: '10px' }}></div>
             </div>
+            {/* めったに使わない操作は閉じておく（2026-12-04：ボタンが10個以上並び、目的の操作が探しにくかった） */}
+            <details className="cust-more">
+              <summary>そのほかの操作（非表示・削除）</summary>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' }}>
+                <button type="button" className="btn btn-ghost cust-only-member" id="cust-modal-member-hide-btn" style={{ fontSize: '12px', padding: '6px 12px' }}>一覧で非表示にする</button>
+                <button type="button" className="btn btn-ghost cust-only-manual" id="cust-modal-manual-hide-btn" style={{ fontSize: '12px', padding: '6px 12px' }}>一覧で非表示にする</button>
+                <button type="button" className="btn btn-ghost cust-only-member" id="cust-modal-member-remove-btn" style={{ fontSize: '12px', padding: '6px 12px', color: '#b91c1c' }}>メンバーから削除</button>
+                <button type="button" className="btn btn-ghost cust-only-manual" id="cust-modal-manual-delete-btn" style={{ fontSize: '12px', padding: '6px 12px', color: '#b91c1c' }}>このお客様を削除</button>
+              </div>
+            </details>
           </div>
         </div>
 
@@ -20375,6 +20621,7 @@ export default function ProviderDashboardPage() {
 
         {/* 回数券・パッケージ：店舗が記録して発行、またはお客様がオンライン購入（Stripe Connect）。店舗・顧客双方が残り回数を確認できる */}
         <div className="tab-pane" id="tab-packages">
+          <PassFlow here={0} />
           {/* オンライン決済が使えない間は、お客様がお店のページで回数券を買えないことを伝える（今野さんの店舗 2026-10-27：作った回数券が公開ページで買えない） */}
           <p id="pkg-not-ready" style={{ display: 'none', fontSize: '12.5px', margin: '0 0 12px', padding: '10px 12px', borderRadius: '8px', background: '#fffbeb', color: '#92400e', lineHeight: 1.7 }}>
             カード決済の受け取り設定（Stripe）が完了していないため、お店のページの回数券は「店頭でお求めください」と表示され、お客様はオンラインで購入できません。設定が終わると自動で購入できるようになります。
@@ -20479,7 +20726,7 @@ export default function ProviderDashboardPage() {
         <div className="tab-pane" id="tab-line-channel">
           <div className="card stack" style={{ padding: '24px', gap: '16px' }}>
             <div>
-              <h2 style={{ margin: '0 0 6px', fontSize: '16px' }}>店舗の公式LINEと連携する</h2>
+              <h2 style={{ margin: '0 0 6px', fontSize: '16px' }}>LINE連携</h2>
               <p className="muted" style={{ fontSize: '13px', margin: 0, lineHeight: '1.6' }}>
                 連携すると、お客様への来店リマインドがFineme公式LINEではなく、この店舗の公式LINEから届くようになります。<br />
                 既に公式LINEを友だち追加しているお客様に届きやすくなります。<br />
@@ -20507,6 +20754,7 @@ export default function ProviderDashboardPage() {
                 印刷できる設定ガイドを開く ↗
               </a>
             </div>
+            <LineOverview />
             {/* 画面の中の手順（2026-11-30 初回利用評価）：番号付き・コピーする値と貼り付け先・用語の一言説明 */}
             <LineSetupSteps />
             <div id="line-channel-status" className="muted" style={{ fontSize: '13px' }}>読み込み中…</div>
@@ -20541,8 +20789,8 @@ export default function ProviderDashboardPage() {
               </div>
               <div className="form-field">
                 <label>LIFF ID</label>
-                <small className="muted" style={{ display: 'block', marginBottom: '4px' }}>お客様の連携ページ（LIFF）を作成した場合のみ入力してください</small>
-                <input id="lc-liff-id" type="text" placeholder="任意" />
+                <small className="muted" style={{ display: 'block', marginBottom: '4px' }}>お客様にLINEを連携してもらう（ステップ2）ために必要です。作るのが難しければ代わりに設定します</small>
+                <input id="lc-liff-id" type="text" placeholder="例：1234567890-abcdefgh" />
               </div>
               <button type="submit" className="btn" id="lc-submit-btn">保存して確認する</button>
               <p id="lc-msg" className="muted" style={{ fontSize: '13px' }}></p>
@@ -20700,6 +20948,7 @@ export default function ProviderDashboardPage() {
         {/* POS・在庫：hacomono同様、専用レジ機ではなくiPad等のWebアプリとして会計・物販在庫を記録する（hacomono/STORES網羅計画 Phase 3）。
             会計確定時に集計1行だけ売上管理タブへ自動連携される。 */}
         <div className="tab-pane" id="tab-pos">
+          <PassFlow here={1} />
           {/* レジの開閉・入出金・点検・締め（でお要望 2026-10-19：hacomono差分 #12） */}
           <div id="pos-register" style={{ marginBottom: '16px' }}></div>
 
@@ -20907,6 +21156,7 @@ export default function ProviderDashboardPage() {
             口座振替は日本未対応のためV1では非対応）。公開ページ側（/provider/[slug]/join）で
             お客様が入力〜カード登録まで完結し、ここで店舗が最終承認する。 */}
         <div className="tab-pane" id="tab-memberships">
+          <PassFlow here={0} />
           {/* 「月額プラン」タブ（でお要望 2026-10-27：プラン作成が入会手続きの中にしか無い）は、このタブの
               プラン・オプション・割引だけを見せる（中身は1つなので、どちらから編集しても同じ） */}
           <style>{`
@@ -21482,9 +21732,10 @@ export default function ProviderDashboardPage() {
             <div>
               <h2 style={{ margin: '0 0 6px', fontSize: '16px' }}>New Me Log 紹介QRコード</h2>
               <p className="muted" style={{ fontSize: '13px', margin: 0, lineHeight: '1.6' }}>
-                このQRコードから登録すると、お客様の記録が自動で貴店に紐づき、「New Me Log」タブに表示されます。店頭に置いてご案内ください。
+                お客様にNew Me Log（来店の記録帳）へ登録してもらうためのQRコードです。ここから登録すると、お客様の記録が貴店に紐づき、「メンバー」に表示されます。
               </p>
             </div>
+            <p className="muted" style={{ fontSize: '12.5px', margin: 0, lineHeight: 1.7 }}>お客様のLINEとお店のLINEをつなぐQRコードは、こちらではなく「LINE連携」の画面にあります（お店の公式LINEの設定が済んでいれば、New Me Logへの登録のあとにも連携の案内が出ます）。<button type="button" className="btn btn-ghost" data-goto-tab="line-channel" style={{ fontSize: '12px', padding: '5px 12px', marginLeft: '6px' }}>LINE連携を開く</button></p>
             <div id="qr-tab-content" style={{ textAlign: 'center' }}>
               <p className="muted" style={{ fontSize: '13px' }}>読み込み中…</p>
             </div>

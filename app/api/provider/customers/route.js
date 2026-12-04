@@ -9,6 +9,7 @@ import { ensureCustomerNumbers } from '@/lib/customer-numbers';
 import { withPlanPreview } from '@/lib/feature-flags';
 import { isOwnerTestEmail } from '@/lib/is-owner-email';
 import { DEMO_STORE_EMAIL } from '@/lib/demo';
+import { placeholderUsers } from '@/lib/customer-merge';
 import { removedUserIds } from '@/lib/customer-removals';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
@@ -53,12 +54,14 @@ function computeStatus(log, noVisitDays) {
 
 // New Me Log以外でこの店舗とつながっている会員（予約・オンライン入会・回数券・カルテ・基本情報）
 async function loadNonLogCustomers(provider, logUserIds) {
-  const [res, mem, pkg, kar, prof] = await Promise.all([
+  const [res, mem, pkg, kar, prof, line] = await Promise.all([
     supabase.from('reservations').select('user_id, user_name, status, reserved_date, confirmed_date, created_at').eq('provider_id', provider.id).not('user_id', 'is', null).limit(5000),
     supabase.from('provider_memberships').select('user_id, last_name, first_name, phone, created_at, status').eq('provider_id', provider.id).neq('status', 'draft'),
     supabase.from('customer_packages').select('user_id, created_at').eq('provider_id', provider.id).not('user_id', 'is', null),
     supabase.from('provider_karte_entries').select('user_id, created_at').eq('provider_id', provider.id).not('user_id', 'is', null).limit(5000),
     supabase.from('provider_customer_profiles').select('user_id, created_at').eq('provider_id', provider.id).not('user_id', 'is', null),
+    // お店の公式LINEと連携しただけの方も一覧に出す（2026-12-04：出ないと、お店が「紐付ける」相手を選べなかった）
+    supabase.from('provider_customer_line_links').select('user_id, linked_at').eq('provider_id', provider.id).limit(5000),
   ]);
   const by = {};
   const phones = {};
@@ -81,7 +84,10 @@ async function loadNonLogCustomers(provider, logUserIds) {
   (pkg.data || []).forEach(x => touch(x.user_id, x.created_at));
   (kar.data || []).forEach(x => touch(x.user_id, x.created_at));
   (prof.data || []).forEach(x => touch(x.user_id, x.created_at));
+  const own = new Set(Object.keys(by));
+  (line.data || []).forEach(x => touch(x.user_id, x.linked_at));
   const rows = Object.values(by).map(r => ({
+    line_only: !own.has(r.user_id), // LINE連携だけの方には、Me Scan・Mirrorの結果は出さない
     id: `nolog-${r.user_id}`, user_id: r.user_id, axis: null, name: null, last_visit: r.last_visit, next_visit: null,
     frequency_weeks: null, frequency_months: null, cost: null, created_at: r.created_at,
     customer_name: r.customer_name, visitCount: r.visitCount, no_log: true,
@@ -230,7 +236,11 @@ export async function GET(request) {
     const d = r.confirmed_date || r.reserved_date;
     if (d >= todayJst && (!nextBooked[r.user_id] || d < nextBooked[r.user_id])) nextBooked[r.user_id] = d;
   });
+  // お店が作っただけのアカウント（本人はFinemeを使っていない）の区別（2026-12-04 一覧で連携の状態が分かるように）
+  let placeholders = new Set();
+  try { placeholders = await placeholderUsers(userIds); } catch { /* 区別できない時は連携済みとして出す */ }
   const attrsOf = uid => ({
+    account_placeholder: placeholders.has(uid),
     line_store: storeLine.has(uid),
     line_any: storeLine.has(uid) || finemeLine.has(uid),
     gender: genderMap[uid] || null,
@@ -274,9 +284,9 @@ export async function GET(request) {
       storeOverdueDays: null,
       hasStoreNote: !!noteMap[r.user_id],
       status: computeStatus(r, noVisitDays),
-      meScanDone: meScanDoneSet.has(r.user_id),
-      meScanType: typeMap[r.user_id] || null,
-      mirror: mirrorByUser[r.user_id] || null,
+      meScanDone: !r.line_only && meScanDoneSet.has(r.user_id),
+      meScanType: (!r.line_only && typeMap[r.user_id]) || null,
+      mirror: (!r.line_only && mirrorByUser[r.user_id]) || null,
       assignedStaffId,
       assignedStaffName: assignedStaffId ? (staffNameMap[assignedStaffId] || null) : null,
       phone: phoneMap[r.user_id] || r.phone || null,

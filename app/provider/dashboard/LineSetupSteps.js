@@ -83,7 +83,7 @@ export default function LineSetupSteps() {
   return (
     <section className="lcs" id="lcs-steps" aria-labelledby="lcs-h">
       <style>{CSS}</style>
-      <h3 className="lcs-h" id="lcs-h">つなぎ方（上から順に。①〜③で連携は終わります）</h3>
+      <h3 className="lcs-h" id="lcs-h">ステップ1のつなぎ方（上から順に。①②③⑤が終わるとステップ2へ進めます）</h3>
       <p className="lcs-note">
         <span className="lcs-where">LINE側</span>はLINEの管理画面での操作、<span className="lcs-where is-fineme">Fineme</span>はこの画面での操作です。
         途中で分からなくなったら、無理をせず <a href="mailto:contact@fineme.me">contact@fineme.me</a> へご連絡ください。代わりに設定します。
@@ -119,7 +119,7 @@ export default function LineSetupSteps() {
           ) : <p className="lcs-paste">読み込み中…</p>}
         </li>
         <li className={`lcs-step${hasLiff ? ' is-done' : ''}`}>
-          <h4><span className="lcs-where">LINE側</span>お客様の登録ページ（LIFF）を作って、LIFF ID を貼る<span className="lcs-opt">任意・難しければ代行します</span></h4>
+          <h4><span className="lcs-where">LINE側</span>お客様の登録ページ（LIFF）を作って、LIFF ID を貼る<span className="lcs-opt">お客様の連携（ステップ2）に必要・難しければ代行します</span></h4>
           <ol>
             <li>LINE Developers で、②のチャネルが入っている「プロバイダー」を開き、「新規チャネル作成」で「LINEログイン」を作る（Messaging API のチャネルには直接作れません）</li>
             <li>作った LINEログイン のチャネルで「LIFF」タブ→「追加」。サイズは「Full」、Scope は「profile」にチェック、友だち追加オプションは「On（Normal）」</li>

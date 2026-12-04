@@ -328,7 +328,7 @@ function LineChannelView() {
     <div style={cardStyle}>
       <SectionTitle sub="お客様への通知を貴店のLINEから届ける">LINE連携</SectionTitle>
       <p style={{ margin: '0 0 12px', fontSize: 13 }}>状態：<span style={{ color: '#4ade80', fontWeight: 700 }}>連携済み</span></p>
-      <button type="button" style={btnGhost}>連携のやり方を見る ↗</button>
+      <button type="button" style={btnGhost}>印刷できる設定ガイドを開く ↗</button>
     </div>
   );
 }

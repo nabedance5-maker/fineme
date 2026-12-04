@@ -3,7 +3,7 @@
 // New Me Logを紐づけている会員のみ）と番号引き継ぎを行う。
 export const dynamic = 'force-dynamic';
 import { getSupabase } from '@/lib/supabase';
-import { transferManualNumberToUser } from '@/lib/customer-numbers';
+import { linkManual } from '@/lib/customer-merge';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 const ADMIN_KEY = process.env.ADMIN_API_KEY || '';
@@ -41,14 +41,7 @@ export async function POST(request, props) {
     .maybeSingle();
   if (!linked) return Response.json({ error: '指定された会員はこの店舗に紐づいていません' }, { status: 404 });
 
-  const { data, error } = await supabase
-    .from('provider_manual_customers')
-    .update({ linked_user_id: user_id, linked_at: new Date().toISOString() })
-    .eq('id', manual.id)
-    .select()
-    .single();
-  if (error) return Response.json({ error: error.message }, { status: 500 });
-
-  try { await transferManualNumberToUser(supabase, provider.id, manual.id, user_id); } catch { /* 番号の引き継ぎ失敗でも紐付け自体は成立させる */ }
-  return Response.json(data);
+  // 引き継ぎは店舗側と同じ（基本情報・メモ・タグ・番号・会計。予約は店舗の画面で選んだ時だけ移す）
+  const r = await linkManual(provider.id, manual.id, user_id);
+  return Response.json(r, { status: r.ok ? 200 : r.status });
 }

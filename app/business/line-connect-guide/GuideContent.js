@@ -56,16 +56,26 @@ export default function LineConnectGuideContent() {
         </section>
 
         <section className="card stack" style={{ padding: 20, gap: 10 }}>
+          <h2 style={{ margin: 0, fontSize: 18 }}>LINE連携の全体像（3ステップ）</h2>
+          <ol className="stack" style={{ gap: 8, marginLeft: 18 }}>
+            <li><strong>ステップ1（お店）：お店の公式LINEとFinemeを連携する</strong><br />このガイドの手順1〜5です。管理画面の初期設定「お店のLINEをつなぐ」も、このステップ1にあたります。</li>
+            <li><strong>ステップ2（お客様）：QRコードで、お客様のLINEとFinemeアカウントを連携してもらう</strong><br />このガイドの手順6です。</li>
+            <li><strong>ステップ3（お店）：お客様情報を紐付ける</strong><br />このガイドの手順7です。Fineme未登録のまま登録していたお客様情報を、お客様のアカウントと1件にまとめます。</li>
+          </ol>
+          <p className="muted" style={{ fontSize: 13 }}>いまどこまで済んでいるかは、管理画面の「顧客」＞「LINE連携」の一番上に表示されます。</p>
+        </section>
+
+        <section className="card stack" style={{ padding: 20, gap: 10 }}>
           <h2 style={{ margin: 0, fontSize: 18 }}>設定前に準備するもの</h2>
           <ul className="stack" style={{ gap: 6 }}>
             <li>貴店のLINE公式アカウント（無料プランでも設定可能です）</li>
             <li>LINE公式アカウントの管理者としてログインできること</li>
-            <li>（任意）お客様向けの連携ページを作る場合はLINE Developersアカウント。この部分は難しく感じる場合、Finemeサポートが代行設定いたします</li>
+            <li>LINE Developersアカウント（お客様の連携ページを作るため。LINE公式アカウントと同じログインで使えます）。この部分は難しく感じる場合、Finemeサポートが代行設定いたします</li>
           </ul>
         </section>
 
         <section className="stack" style={{ gap: 4 }}>
-          <h2 style={{ fontSize: 18, margin: '8px 0' }}>設定手順</h2>
+          <h2 style={{ fontSize: 18, margin: '8px 0' }}>ステップ1：お店の公式LINEとFinemeを連携する</h2>
 
           <div className="lcg-step">
             <p style={{ marginTop: 0 }}><span className="lcg-step-num">1</span><strong>LINE公式アカウントでMessaging APIを有効にする</strong></p>
@@ -88,9 +98,9 @@ export default function LineConnectGuideContent() {
           <div className="lcg-step">
             <p style={{ marginTop: 0 }}><span className="lcg-step-num">3</span><strong>Finemeの管理画面に登録する</strong></p>
             <ol className="stack" style={{ gap: 6, marginLeft: 18 }}>
-              <li><a href="/provider/dashboard?tab=line-channel">管理画面</a> にログインし、「💬 LINE連携」タブを開きます。</li>
+              <li><a href="/provider/dashboard?tab=line-channel">管理画面</a> にログインし、「顧客」＞「LINE連携」を開きます。</li>
               <li>コピーしたチャネルアクセストークンを貼り付け、「保存して確認する」を押します。</li>
-              <li>「✅ 連携済み」と表示されれば設定は完了です。</li>
+              <li>「連携済み」と表示されれば、お店のLINEの登録は完了です。続けて手順4で、お客様の連携ページを作ります。</li>
             </ol>
           </div>
 
@@ -126,7 +136,7 @@ export default function LineConnectGuideContent() {
               <li>
                 （推奨）作成した「LINEログイン」チャネルの設定画面で「リンクされたLINE公式アカウント」に、ステップ2のMessaging APIチャネル（貴店の公式アカウント）を指定します。これを設定しておくと、お客様がこのページを開いた時に「友だち追加」も一緒に案内されるため、通知が届きやすくなります。
               </li>
-              <li>Finemeダッシュボードの「LINE連携」タブに戻り、「LIFF ID」欄に貼り付けて「保存して確認する」を押します。</li>
+              <li>Finemeダッシュボードの「LINE連携」の画面に戻り、「LIFF ID」欄に貼り付けて「保存して確認する」を押します。</li>
             </ol>
             <p className="muted" style={{ fontSize: 13, marginLeft: 18 }}>
               同じ「プロバイダー」内であれば、LINEログインチャネルとMessaging APIチャネルのユーザーIDは自動的に同じものになるため、この連携ページ経由の通知はそのままステップ2〜3で設定した貴店の公式LINEから届きます。ここまでの設定でつまずいた場合は、無理をせずメール（<a href="mailto:contact@fineme.me">contact@fineme.me</a>）にご連絡ください。Finemeサポートが代わりに設定いたします。
@@ -140,27 +150,43 @@ export default function LineConnectGuideContent() {
             </p>
             <ol className="stack" style={{ gap: 6, marginLeft: 18 }}>
               <li>ご自身のスマホで、貴店の公式LINEを友だち追加します。</li>
-              <li>管理画面にログインした状態のブラウザで「💬 LINE連携」タブを開くと、「ちゃんと届くかテストする」という欄にリンク（<code className="lcg-code">fineme.me/l/【貴店のスラッグ】</code>）が表示されます。これを開きます。</li>
+              <li>管理画面にログインした状態のブラウザで「顧客」＞「LINE連携」を開くと、「ちゃんと届くかテストする」という欄にリンク（<code className="lcg-code">fineme.me/l/【貴店のスラッグ】</code>）が表示されます。これを開きます。</li>
               <li>画面の案内に従い、Finemeへログインした上で連携を完了させます。「貴店名の公式LINEと連携しました」と表示されれば成功です。</li>
-              <li>管理画面の「LINE連携」タブに戻り、「テスト送信する」ボタンを押します。数秒以内に、ステップ①で友だち追加したご自身のLINEにテストメッセージが届けば、お客様への通知も問題なく届きます。</li>
+              <li>管理画面の「LINE連携」の画面に戻り、「テスト送信する」ボタンを押します。数秒以内に、ステップ①で友だち追加したご自身のLINEにテストメッセージが届けば、お客様への通知も問題なく届きます。</li>
             </ol>
             <p className="muted" style={{ fontSize: 13, marginLeft: 18 }}>
               テスト送信が失敗する場合は、画面に表示されるメッセージが原因を示しています（例：「まだ友だち追加していない」「まだ連携が完了していない」等）。案内に従ってやり直してください。
             </p>
           </div>
 
+          <h2 style={{ fontSize: 18, margin: '8px 0' }}>ステップ2：お客様に連携してもらう</h2>
           <div className="lcg-step">
-            <p style={{ marginTop: 0 }}><span className="lcg-step-num">6</span><strong>店頭にQRコードを設置する</strong></p>
+            <p style={{ marginTop: 0 }}><span className="lcg-step-num">6</span><strong>お客様用のQRコードを案内する</strong></p>
             <ol className="stack" style={{ gap: 6, marginLeft: 18 }}>
-              <li><a href="/provider/log-toolkit">New Me Log 紹介ツール</a> のページから、QRコード付きの案内カードを印刷できます。</li>
-              <li>レジ横や会計時に、お客様へこのQRコードをご案内ください。</li>
+              <li>管理画面の「顧客」＞「LINE連携」に、お客様用のQRコードとURLが表示されます。<a href="/provider/log-toolkit?kind=line">店頭用に印刷</a>もできます。</li>
+              <li>お客様がスマホで読み取り、Finemeにログイン（はじめての方は登録）すると、お客様のLINEとFinemeアカウントが連携されます。</li>
+              <li>連携したお客様は「顧客」＞「メンバー」の一覧に出て、「お店のLINE 済」と表示されます。</li>
             </ol>
+            <p className="muted" style={{ fontSize: 13, marginLeft: 18 }}>「集客」＞「紹介QR」は、New Me Log（来店の記録帳）に登録してもらうための別のQRコードです。LINEの連携には、上のQRコードを使ってください。</p>
           </div>
 
+          <h2 style={{ fontSize: 18, margin: '8px 0' }}>ステップ3：お客様情報を紐付ける</h2>
           <div className="lcg-step">
-            <p style={{ marginTop: 0 }}><span className="lcg-step-num">7</span><strong>（任意）予約前日の来店確認（ノーショー対策）を有効にする</strong></p>
+            <p style={{ marginTop: 0 }}><span className="lcg-step-num">7</span><strong>登録済みのお客様情報を、お客様のアカウントとまとめる</strong></p>
+            <ol className="stack" style={{ gap: 6, marginLeft: 18 }}>
+              <li>「顧客」＞「メンバー」で、「Fineme 未」のお客様を開きます（「同じ方かもしれません」と出ている行は、そこから進めます）。</li>
+              <li>「Fineme会員と紐付ける」で会員を選びます。</li>
+              <li>引き継がれる内容（カルテ・契約書・予約など）の件数を確かめ、「紐付ける」を押します。</li>
+            </ol>
+            <p className="muted" style={{ fontSize: 13, marginLeft: 18 }}>カルテ・姿勢分析・契約書・メモ・タグ・基本情報・お会計はそのまま引き継がれます。予約は、そのお客様のものを選んで引き継げます。会員側の回数券・月額プラン・入力済みの情報は上書きされません。紐付けは取り消せないため、ご本人かどうかを確かめてから行ってください。Finemeを使わないお客様は、紐付けなくてもカルテ・予約をそのまま使えます。</p>
+          </div>
+
+          <h2 style={{ fontSize: 18, margin: '8px 0' }}>任意の設定</h2>
+
+          <div className="lcg-step">
+            <p style={{ marginTop: 0 }}><span className="lcg-step-num">8</span><strong>（任意）予約前日の来店確認（ノーショー対策）を有効にする</strong></p>
             <p style={{ marginLeft: 18 }}>
-              有効にすると、予約前日リマインドに「行きます」「予定が変わりそう」のボタンが付き、お客様がその場で回答できるようになります。設定はステップ3完了後、管理画面の「LINE連携」タブに表示される専用のURLをコピーし、LINE Official Account Managerの「応答設定」の中にあるWebhook欄に貼り付けて有効化するだけです。
+              有効にすると、予約前日リマインドに「行きます」「予定が変わりそう」のボタンが付き、お客様がその場で回答できるようになります。設定はステップ3完了後、管理画面の「LINE連携」の画面に表示される専用のURLをコピーし、LINE Official Account Managerの「応答設定」の中にあるWebhook欄に貼り付けて有効化するだけです。
             </p>
           </div>
         </section>

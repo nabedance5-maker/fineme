@@ -4,27 +4,30 @@
 // 中身は lib/dashboard-tutorial.js（機能一覧・各タブの使い方）をそのまま使う。権限や機能設定で無いタブは出さない。
 import { useEffect, useMemo, useState } from 'react';
 import { FEATURE_LIST, TAB_TUTORIALS } from '@/lib/dashboard-tutorial';
+import { TAB_CATALOG } from '@/lib/dashboard-prefs';
+import { FEATURE_DEFS } from '@/lib/feature-flags';
 import { goToTab } from './consultant-api';
 
 const PURPOSES = [
-  { label: 'ネットで予約を受けたい', keys: ['service', 'business-hours', 'slots', 'calendar', 'publish'] },
+  { label: 'ネットで予約を受けたい', keys: ['service', 'business-hours', 'booking-settings', 'calendar', 'publish'] },
   { label: '今のお客様の情報を移したい', keys: ['data', 'customers', 'packages'] },
   { label: 'リピートを増やしたい', keys: ['customers', 'visit-settings', 'broadcast-email', 'consultant'] },
   { label: '回数券・月額会員を管理したい', keys: ['packages', 'membership-plans', 'memberships', 'membership-billing'] },
   { label: 'スタッフ・シフトを管理したい', keys: ['staff', 'shift', 'attendance'] },
   { label: '売上を記録・確認したい', keys: ['sales', 'pos', 'invoices', 'reports'] },
-  { label: 'お店のLINEから送りたい', keys: ['line-channel', 'broadcast-email', 'events'] },
+  { label: 'お店のLINEをつなぎたい・LINEから送りたい', keys: ['line-channel', 'customers', 'broadcast-email', 'events'] },
   { label: 'お店のページを整えたい', keys: ['profile', 'page-design', 'appeal-settings', 'stories', 'publish'] },
 ];
 
 // 画面の名前に出てこない言い方でも見つかるように
 const SYNONYMS = {
   data: 'CSV エクセル 乗り換え 移行 取り込み インポート 書き出し エクスポート',
-  'line-channel': 'ライン LINE 公式アカウント',
+  'line-channel': 'ライン LINE 公式アカウント LINE連携設定 LINE設定 店舗別LINE連携 連携QR QRコード トークン LIFF Webhook',
   packages: '回数券 チケット コース',
   'business-hours': '定休日 休み 営業日',
-  slots: '予約の受け方 予約枠 空き枠 何日先',
-  customers: '顧客 お客様 カルテ 会員 名簿',
+  'booking-settings': '予約設定 予約の受け方 予約枠 空き枠 何日先',
+  qr: '紹介QR QRコード New Me Log',
+  customers: '紐付け 紐づけ 統合 重複 顧客 お客様 カルテ 会員 名簿',
   sales: 'レジ 会計 売上',
   shift: '勤務 シフト表',
   billing: '解約 支払い 契約 プラン',
@@ -48,6 +51,9 @@ const CSS = `
 .hf button:focus-visible { outline: 2px solid #2f4f8f; outline-offset: 2px; }
 `;
 
+// 全角・半角、大文字・小文字、「・」などの違いで見つからないことがないように
+const norm = v => String(v || '').normalize('NFKC').toLowerCase().replace(/[\s・＞>]/g, '');
+
 const ITEMS = (() => {
   const seen = new Set();
   const out = [];
@@ -55,8 +61,8 @@ const ITEMS = (() => {
     const id = it.id || it.key;
     if (seen.has(id)) return;
     seen.add(id);
-    const tips = !it.id ? TAB_TUTORIALS[it.key]?.tips || [] : [];
-    out.push({ id, key: it.key, flag: it.flag, label: it.label, desc: it.desc, group: g.heading, tips, text: `${it.label} ${it.desc} ${g.heading} ${tips.join(' ')} ${SYNONYMS[it.key] || ''}`.toLowerCase() });
+    const tips = !it.id ? (TAB_TUTORIALS[it.key] || (it.key === 'booking-settings' ? TAB_TUTORIALS.slots : null))?.tips || [] : [];
+    out.push({ id, key: it.key, flag: it.flag, label: it.label, desc: it.desc, group: g.heading, tips, text: norm(`${it.label} ${TAB_CATALOG.find(t => t.key === it.key)?.label || ''} ${Object.values(FEATURE_DEFS).filter(f => f.label === it.label).map(f => f.help).join(' ')} ${it.desc} ${g.heading} ${tips.join(' ')} ${SYNONYMS[it.key] || ''}`) });
   }));
   return out;
 })();
@@ -87,9 +93,9 @@ export default function HelpFinder() {
       const p = PURPOSES.find(x => x.label === purpose);
       return p.keys.map(k => usable.find(it => it.key === k && !it.flag)).filter(Boolean);
     }
-    const words = q.trim().toLowerCase().split(/[\s　]+/).filter(Boolean);
+    const words = q.trim().split(/[\s　]+/).map(norm).filter(Boolean);
     if (!words.length) return null;
-    return usable.filter(it => words.every(w => it.text.includes(w))).slice(0, 12);
+    return usable.filter(it => words.every(w => it.text.includes(w) || (w.length > 3 && it.text.includes(w.replace(/(の)?設定$/, ''))))).slice(0, 12);
   }, [q, purpose, available]);
 
   return (

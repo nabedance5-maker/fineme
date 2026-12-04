@@ -14,7 +14,7 @@ import { isOwnerTestEmail } from '@/lib/is-owner-email';
 import { DEMO_STORE_EMAIL } from '@/lib/demo';
 import { recordGoal } from '@/lib/consultant-memory';
 import {
-  normalizeAnswers, recommendFeatures, recommendShortcuts, firstSteps, onboardingFacts, goalNote,
+  normalizeAnswers, recommendFeatures, initialToggles, recommendShortcuts, firstSteps, onboardingFacts, goalNote,
 } from '@/lib/onboarding';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
@@ -83,10 +83,14 @@ async function __POST(request) {
   // 機能のON/OFF：おすすめに出した機能だけを、店舗が最後に選んだ値で上書きする
   const chosen = body.features && typeof body.features === 'object' ? body.features : {};
   const applied = {};
+  // プランで使えない機能には触らない（オフと記録すると、プランを上げた後も隠れたままになる。2026-12-04）
+  const current = resolveFeatures(provider);
+  const init = initialToggles(recommendFeatures(answers), current);
   preview.recommendations.forEach(r => {
-    applied[r.key] = typeof chosen[r.key] === 'boolean' ? chosen[r.key] : r.on;
+    if (r.lockedPlan) return;
+    applied[r.key] = typeof chosen[r.key] === 'boolean' ? chosen[r.key] : init[r.key];
   });
-  const enabled = { ...resolveFeatures(provider), ...applied };
+  const enabled = { ...current, ...applied };
   const prefs = { ...resolveDashboardPrefs(provider), header_shortcuts: preview.shortcuts };
 
   const { error: upErr } = await supabase.from('providers')

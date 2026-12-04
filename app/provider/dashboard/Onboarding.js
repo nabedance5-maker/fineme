@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   BUSINESS_TYPES, STAFF_SIZES, BOOKING_STYLES, OPERATIONS, GOALS, MAX_GOALS, BURDENS,
-  normalizeAnswers, recommendFeatures, recommendShortcuts, firstSteps,
+  normalizeAnswers, recommendFeatures, initialToggles, recommendShortcuts, firstSteps,
 } from '@/lib/onboarding';
 import { FEATURE_DEFS } from '@/lib/feature-flags';
 import { HEADER_SHORTCUT_OPTIONS } from '@/lib/dashboard-prefs';
@@ -107,6 +107,7 @@ export default function Onboarding() {
   const [answers, setAnswers] = useState(EMPTY);
   const [locks, setLocks] = useState({});
   const [toggles, setToggles] = useState({});
+  const [current, setCurrent] = useState({}); // いまの機能のオン・オフ
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [doneSteps, setDoneSteps] = useState([]);
@@ -115,7 +116,7 @@ export default function Onboarding() {
   async function loadLocks() {
     try {
       const res = await fetch('/api/provider/features', { headers: authHeaders() });
-      if (res.ok) setLocks((await res.json()).locks || {});
+      if (res.ok) { const d = await res.json(); setLocks(d.locks || {}); setCurrent(d.features || {}); }
     } catch { /* ロック表示が出ないだけ。保存時にサーバー側で判定される */ }
   }
 
@@ -156,9 +157,7 @@ export default function Onboarding() {
   const steps = useMemo(() => firstSteps(normalized), [normalized]);
 
   function goResult() {
-    const init = {};
-    Object.entries(recs).forEach(([k, r]) => { init[k] = locks[k] ? false : r.on; });
-    setToggles(init);
+    setToggles(Object.fromEntries(Object.entries(initialToggles(recs, current)).map(([k, v]) => [k, locks[k] ? false : v])));
     setStep(6);
   }
 
@@ -271,7 +270,7 @@ export default function Onboarding() {
             <div className="pob-body">
               <h2 id="pob-title">はじめに、お店のことを教えてください</h2>
               <p className="pob-note">
-                6つの質問に答えると、お店に合わせて使う機能を自動で設定します。答えはAI専属コンサルにも共有され、お店に合った提案に使われます。1分ほどで終わります。
+                6つの質問に答えると、お店に合った使い方をご案内します。機能ははじめからオンになっています。答えはAI専属コンサルにも共有され、お店に合った提案に使われます。1分ほどで終わります。
               </p>
               <p className="pob-note">設定は、あとから「機能設定」でいつでも変えられます。</p>
             </div>
@@ -327,14 +326,14 @@ export default function Onboarding() {
           <>
             <div className="pob-body">
               <h2 id="pob-title">お店に合わせた使い方</h2>
-              <p className="pob-note">回答をもとに、使う機能を選びました。スイッチで変えてから決定できます。</p>
+              <p className="pob-note">お店に合いそうな機能を上に並べました。使わないものはスイッチでオフにできます。</p>
               <div className="pob-sec">
                 <p className="pob-sec-title">使う機能</p>
                 {onList.map(featRow)}
               </div>
               {offList.length > 0 && (
                 <details className="pob-sec">
-                  <summary>今は使わない機能（{offList.length}）</summary>
+                  <summary>使わなければオフにできる機能・プランで使えない機能（{offList.length}）</summary>
                   {offList.map(featRow)}
                 </details>
               )}

@@ -10,7 +10,7 @@
 // （回数券購入・デポジットは都度払いでカードを保存しない）。番号は扱わない。
 export const dynamic = 'force-dynamic';
 import { getSupabase } from '@/lib/supabase';
-import { isStoreCustomer } from '@/lib/customer-accounts';
+import { isListedCustomer } from '@/lib/customer-accounts';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 
@@ -122,7 +122,7 @@ export async function GET(request) {
         : { count: 0 };
       const { count: noteCount } = await supabase.from('provider_customer_notes').select('user_id', { count: 'exact', head: true }).eq('provider_id', provider.id).eq('user_id', userId);
       // お店がメールアドレスで追加しただけ（基本情報だけでつながっている）のお客様も含める（2026-10-22）
-      if (!count && !noteCount && !(await isStoreCustomer(provider.id, userId))) return Response.json({ error: 'お客様が見つかりません' }, { status: 404 });
+      if (!count && !noteCount && !(await isListedCustomer(provider, userId))) return Response.json({ error: 'お客様が見つかりません' }, { status: 404 });
     }
     if (pkgs.length) {
       const { data: usages } = await supabase.from('package_usages').select('id, customer_package_id, used_at, undone_at').in('customer_package_id', pkgs.map(p => p.id));

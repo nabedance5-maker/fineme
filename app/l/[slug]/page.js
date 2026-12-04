@@ -28,9 +28,10 @@ export default function LineConnectPage(props) {
   const { slug } = params;
   const searchParams = useSearchParams();
   const returnUrl = isSafeReturnUrl(searchParams.get('return')) ? searchParams.get('return') : null;
-  const [status, setStatus] = useState('loading'); // loading | need-login | not-connected | connecting | done | error
+  const [status, setStatus] = useState('loading'); // loading | confirm | need-login | not-connected | connecting | done | error
   const [providerName, setProviderName] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [agreed, setAgreed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,6 +52,12 @@ export default function LineConnectPage(props) {
         setStatus('need-login');
         return;
       }
+
+      // 何がお店に伝わるかを見せてから連携する（2026-12-04：連携した方がお店のメンバー一覧に出るようになったため）。
+      // New Me Logで「はい」を押して来た時・LINEログインから戻ってきた時は、もう確かめているので聞かない
+      let ok = agreed || !!returnUrl;
+      try { ok = ok || sessionStorage.getItem(`fineme:l-agreed:${slug}`) === '1'; } catch {}
+      if (!ok) { setStatus('confirm'); return; }
 
       setStatus('connecting');
       try {
@@ -75,6 +82,7 @@ export default function LineConnectPage(props) {
           const d = await res.json().catch(() => ({}));
           throw new Error(d.error || '連携に失敗しました');
         }
+        try { sessionStorage.removeItem(`fineme:l-agreed:${slug}`); } catch {}
         if (!cancelled) setStatus('done');
       } catch (e) {
         if (!cancelled) { setStatus('error'); setErrorMsg(e.message); }
@@ -82,7 +90,7 @@ export default function LineConnectPage(props) {
     })();
 
     return () => { cancelled = true; };
-  }, [slug]);
+  }, [slug, agreed]);
 
   // 連携完了後、呼び出し元（New Me Log）へ自動で戻す。少しだけ完了メッセージを見せてから遷移する
   useEffect(() => {
@@ -116,6 +124,16 @@ export default function LineConnectPage(props) {
             <p>{providerName}の公式LINEと連携するには、先にFinemeにログインしてください。</p>
             <p><a className="btn" href={`/user/login?next=${encodeURIComponent(returnUrl ? `/l/${slug}?return=${encodeURIComponent(returnUrl)}` : `/l/${slug}`)}`}>ログインする</a></p>
             <p className="muted" style={{ fontSize: '13px' }}>ログイン後、このページに自動で戻ります。</p>
+          </>
+        )}
+
+        {status === 'confirm' && (
+          <>
+            <p>{providerName}の公式LINEと、あなたのFinemeアカウントを連携します。</p>
+            <p className="muted" style={{ fontSize: '13px', textAlign: 'left', lineHeight: 1.8 }}>
+              連携すると、予約の確認や次回のお知らせがお店のLINEから届きます。お店のお客様一覧には、あなたのお名前とFinemeに登録した連絡先が表示されます。予約や会員登録などでお店をご利用になると、接客に使うため、Me Scanのタイプなどもお店に表示されます。
+            </p>
+            <p><button type="button" className="btn" onClick={() => { try { sessionStorage.setItem(`fineme:l-agreed:${slug}`, '1'); } catch {} setAgreed(true); }}>連携する</button></p>
           </>
         )}
 

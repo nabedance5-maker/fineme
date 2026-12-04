@@ -6,7 +6,7 @@
 export const dynamic = 'force-dynamic';
 import { getSupabase } from '@/lib/supabase';
 import { withAudit } from '@/lib/activity-log';
-import { isStoreCustomer } from '@/lib/customer-accounts';
+import { isListedCustomer } from '@/lib/customer-accounts';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,8 +23,7 @@ async function ownerProvider(request) {
 async function target(provider, b) {
   if (b.user_id && UUID.test(b.user_id)) {
     // 一覧には New Me Log をお店につないだだけの方もいるので、それも「このお店のお客様」に含める
-    const ok = await isStoreCustomer(provider.id, b.user_id)
-      || (provider.slug && ((await supabase.from('user_service_logs').select('id').eq('provider_slug', provider.slug).eq('user_id', b.user_id).limit(1)).data || []).length > 0);
+    const ok = await isListedCustomer(provider, b.user_id);
     return ok ? { col: 'user_id', id: b.user_id } : null;
   }
   if (b.manual_id && UUID.test(b.manual_id)) {

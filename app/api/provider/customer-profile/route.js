@@ -33,6 +33,7 @@ async function isOwnMember(provider, userId) {
     supabase.from('provider_karte_entries').select('id', { count: 'exact', head: true }).eq('provider_id', provider.id).eq('user_id', userId),
     supabase.from('customer_packages').select('id', { count: 'exact', head: true }).eq('provider_id', provider.id).eq('user_id', userId),
     supabase.from('provider_customer_profiles').select('id', { count: 'exact', head: true }).eq('provider_id', provider.id).eq('user_id', userId),
+    supabase.from('provider_customer_line_links').select('id', { count: 'exact', head: true }).eq('provider_id', provider.id).eq('user_id', userId),
   ]);
   return checks.some(c => (c.count || 0) > 0);
 }

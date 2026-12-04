@@ -27,11 +27,13 @@ async function customerIndex(pid) {
   ]);
   const byPhone = new Map(), byEmail = new Map(), byName = new Map();
   const add = (map, k, v) => { if (!k) return; map.set(k, map.has(k) && map.get(k).key !== v.key ? { ambiguous: true } : v); };
+  const linkedOf = Object.fromEntries((manual || []).filter(m => m.linked_user_id).map(m => [m.id, m.linked_user_id]));
   (profs || []).forEach(p => {
-    const ref = p.manual_customer_id ? { manual_id: p.manual_customer_id, key: `m:${p.manual_customer_id}` } : { user_id: p.user_id, key: `u:${p.user_id}` };
+    const lu = p.manual_customer_id ? linkedOf[p.manual_customer_id] : null; // 紐付け済みは会員として扱う
+    const ref = lu ? { user_id: lu, key: `u:${lu}` } : p.manual_customer_id ? { manual_id: p.manual_customer_id, key: `m:${p.manual_customer_id}` } : { user_id: p.user_id, key: `u:${p.user_id}` };
     add(byPhone, normPhone(p.phone), ref); add(byEmail, normEmail(p.email), ref); add(byName, squash(`${p.last_name || ''}${p.first_name || ''}`), ref);
   });
-  (manual || []).forEach(m => add(byName, squash(m.display_name), m.linked_user_id ? { manual_id: m.id, user_id: m.linked_user_id, key: `m:${m.id}` } : { manual_id: m.id, key: `m:${m.id}` }));
+  (manual || []).forEach(m => add(byName, squash(m.display_name), m.linked_user_id ? { user_id: m.linked_user_id, key: `u:${m.linked_user_id}` } : { manual_id: m.id, key: `m:${m.id}` }));
   const find = ({ phone, email, name }) => {
     for (const [map, k] of [[byEmail, normEmail(email)], [byPhone, normPhone(phone)], [byName, squash(name)]]) {
       const hit = k && map.get(k);
@@ -134,6 +136,10 @@ async function __POST(request) {
         const next = Object.fromEntries(Object.entries({ last_name: ln, first_name: fn, last_name_kana: c.last_name_kana, first_name_kana: c.first_name_kana, phone: normPhone(c.phone), email: normEmail(c.email), gender: c.gender ? normGender(c.gender) : null, birthday: c.birthday ? normDate(c.birthday) : null, postal_code: c.postal_code, prefecture: c.prefecture, city: c.city, address1: c.address1, address2: c.address2, emergency_name: c.emergency_name, emergency_phone: c.emergency_phone }).filter(([k, v]) => v && !cur?.[k]));
         if (cur && Object.keys(next).length) await supabase.from('provider_customer_profiles').update({ ...next, updated_by: BY, updated_at: new Date().toISOString() }).eq('id', cur.id);
         else if (!cur) await supabase.from('provider_customer_profiles').insert({ provider_id: pid, [col]: id, ...next, updated_by: BY });
+        if (c.memo && hit.user_id && !hit.manual_id) {
+          const { data: m } = await supabase.from('provider_customer_notes').select('note').eq('provider_id', pid).eq('user_id', hit.user_id).maybeSingle();
+          if (!String(m?.note || '').includes(c.memo)) await supabase.from('provider_customer_notes').upsert({ provider_id: pid, user_id: hit.user_id, note: [m?.note, c.memo].filter(Boolean).join('\n'), updated_at: new Date().toISOString() }, { onConflict: 'provider_id,user_id' });
+        }
         if (c.memo && hit.manual_id) {
           const { data: m } = await supabase.from('provider_manual_customers').select('memo').eq('id', hit.manual_id).single();
           if (!String(m?.memo || '').includes(c.memo)) await supabase.from('provider_manual_customers').update({ memo: [m?.memo, c.memo].filter(Boolean).join('\n') }).eq('id', hit.manual_id);

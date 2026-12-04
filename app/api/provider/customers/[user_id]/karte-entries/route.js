@@ -2,6 +2,7 @@
 // POST /api/provider/customers/[user_id]/karte-entries → 来店記録を1件追加（認証済み）
 export const dynamic = 'force-dynamic';
 import { getSupabase } from '@/lib/supabase';
+import { isListedCustomer } from '@/lib/customer-accounts';
 import { withAudit } from '@/lib/activity-log';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
@@ -11,19 +12,6 @@ async function getProviderByToken(token) {
   if (error || !user) return null;
   const { data } = await supabase.from('providers').select('id, slug').eq('email', user.email).single();
   return data || null;
-}
-
-// 対象ユーザーが実際にこの店舗にNew Me Logを紐づけているか確認（他店舗の顧客への書き込みを防ぐ）
-async function isLinkedCustomer(providerSlug, userId) {
-  const { data } = await supabase
-    .from('user_service_logs')
-    .select('id')
-    .eq('provider_slug', providerSlug)
-    .eq('user_id', userId)
-    .eq('active', true)
-    .limit(1)
-    .single();
-  return !!data;
 }
 
 export async function GET(request, props) {
@@ -73,7 +61,9 @@ async function __POST(request, { params }) {
   const provider = await getProviderByToken(authHeader.replace('Bearer ', ''));
   if (!provider?.slug) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-  if (!(await isLinkedCustomer(provider.slug, params.user_id))) {
+  // 他店舗のお客様への書き込みを防ぐ。メンバー一覧に出ているお客様なら書ける（2026-12-04：以前はNew Me Logの連携だけを見ていて、
+  // 紐付けた会員・予約だけの会員にはカルテを書けなかった）
+  if (!(await isListedCustomer(provider, params.user_id))) {
     return Response.json({ error: '対象のお客様が見つかりません' }, { status: 404 });
   }
 

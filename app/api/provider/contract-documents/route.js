@@ -35,7 +35,13 @@ export async function GET(request) {
   if (!userId && !manualId) return Response.json({ error: 'user_id か manual_customer_id が必要です' }, { status: 400 });
 
   let q = supabase.from('customer_contract_documents').select(COLUMNS).eq('provider_id', provider.id).order('created_at', { ascending: false });
-  q = userId ? q.eq('user_id', userId) : q.eq('manual_customer_id', manualId);
+  if (userId) {
+    // 会員登録の前に保管した契約書も合わせて出す（紐付け前の分は元の行のまま。お客様のマイページには出さない。2026-12-04）
+    const { data: linked } = await supabase.from('provider_manual_customers').select('id').eq('provider_id', provider.id).eq('linked_user_id', userId);
+    const ids = (linked || []).map(m => m.id);
+    if (!/^[0-9a-f-]{36}$/i.test(userId)) return Response.json({ error: 'user_id が正しくありません' }, { status: 400 });
+    q = ids.length ? q.or(`user_id.eq.${userId},manual_customer_id.in.(${ids.join(',')})`) : q.eq('user_id', userId);
+  } else q = q.eq('manual_customer_id', manualId);
   const { data, error } = await q;
   if (error) return Response.json({ error: error.message }, { status: 500 });
   return Response.json(data || []);

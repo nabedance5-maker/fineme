@@ -256,7 +256,7 @@ export default function SetupWizard() {
     <div className="wz" role="region" aria-label="初期設定ウィザード">
       <style>{CSS}</style>
       <div className="wz-top">
-        <span className="wz-eyebrow">公開までの必須 {launchDone}/{launch.length}・初期設定（全体）{steps.filter(s => s.status === 'done').length}/{steps.length}</span>
+        <span className="wz-eyebrow">初期設定 全{steps.length}項目中 {steps.filter(s => s.status === 'done').length}項目が済み（うち公開に必要な{launch.length}項目は {launchDone}項目が済み）</span>
         {dots}
         <button type="button" className="wz-close" onClick={close} title="いまの手順を覚えておきます。上の帯の「続きから」でいつでも戻れます">閉じる（続きはあとで）</button>
       </div>

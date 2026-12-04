@@ -164,7 +164,7 @@ export default function SetupGuide({ mode = 'bar' }) {
   // 数え方はどれも同じ判定（lib/setup-guide.js）。全体と、そのうち公開までの必須を名前を分けて出す
   const launchSteps = steps.filter(s => s.phase === 'launch');
   const launchDone = launchSteps.filter(s => s.status === 'done').length;
-  const progressText = `初期設定（全体）${data.done}/${data.total}・公開までの必須 ${launchDone}/${launchSteps.length}`;
+  const progressText = `初期設定 全${data.total}項目中 ${data.done}項目が済み（うち公開に必要な${launchSteps.length}項目は ${launchDone}項目が済み）`;
   const here = tab && steps.find(s => s.tab === tab && s.status === 'todo');
 
   const list = (

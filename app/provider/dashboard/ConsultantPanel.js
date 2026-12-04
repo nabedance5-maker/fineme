@@ -590,7 +590,7 @@ export default function ConsultantPanel() {
           <summary>Finemeの活用ステップ・ゴール別（{readiness.progress.done} / {readiness.progress.total}）</summary>
           {numbers?.setup && (
             <p className="cc-muted" style={{ margin: '8px 0 0' }}>
-              初期設定とは別の数字です。初期設定は、全体 {numbers.setup.done} / {numbers.setup.total}（うち公開までの必須 {numbers.setup.launchDone} / {numbers.setup.launchTotal}）。こちらは、選んだゴールに合わせて Finemeの機能をどこまで使っているかを数えています。
+              初期設定とは別の数字です。初期設定は、全{numbers.setup.total}項目中 {numbers.setup.done}項目が済み（うち公開に必要な{numbers.setup.launchTotal}項目は {numbers.setup.launchDone}項目が済み）。こちらは、選んだゴールに合わせて Finemeの機能をどこまで使っているかを数えています。
             </p>
           )}
           <p className="cc-muted" style={{ margin: '8px 0 10px' }}>これはゴールそのものではなく、Finemeの機能をどこまで使っているかの事実です。必要だと思ったものだけ整えてください。使わなくても、他の機能は問題なく動きます。</p>
