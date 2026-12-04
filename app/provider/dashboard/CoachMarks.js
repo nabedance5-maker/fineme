@@ -3,6 +3,7 @@
 //  - 案内の中身は lib/coach-tours.js。見終えたかどうかはログインした人ごとにサーバーへ残す（/api/provider/tours）
 //  - 「スキップ」「閉じる」「Esc」でいつでも終われる。終えた案内は同じ人には二度と自動で出さない
 //  - 使い方タブからいつでも見直せる（window の 'pd-play-tour' イベント）
+//  - 案内のある画面（とカルテ）の上には「この画面の案内を見る」ボタンを出し、2回目以降もその場で見直せる（2026-12-05）
 //  - 初期設定ウィザード中・はじめの質問・お申し込みの確認が出ている間は自動で出さない
 // ライブラリは使わず、光らせる枠（周りを暗くする影）と吹き出しだけを自前で描く（依存を増やさないため）。
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -59,6 +60,25 @@ const CSS = `
 .cm-next { border: 0; border-radius: 999px; padding: 8px 16px; font-size: 13px; font-weight: 800; cursor: pointer; color: #1a1410; background: linear-gradient(180deg, #e8cf7e, #c9a84c); min-height: 36px; }
 .cm-pop button:focus-visible { outline: 2px solid #2f4f8f; outline-offset: 2px; }
 `;
+const REPLAY_CSS = `
+.cm-replay { margin: 0 0 8px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgba(201,168,76,.55); background: #fffaf0; color: #6b5212; border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 700; cursor: pointer; min-height: 32px; font-family: inherit; }
+.cm-replay:hover { background: #fdf1d6; }
+.cm-replay:focus-visible { outline: 2px solid #2f4f8f; outline-offset: 2px; }
+.cm-replay-mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid currentColor; font-size: 10px; line-height: 1; }
+`;
+// 今の画面に出す「案内を見る」ボタンの場所。カルテが開いていればカルテの見出しの下、そうでなければ今の画面の一番上
+function replaySpot() {
+  if (modalOpen('#customer-detail-modal')) {
+    const card = document.querySelector('#customer-detail-modal .cal-modal-card');
+    const before = document.getElementById('cust-modal-badges');
+    if (card && before && before.parentNode === card) return { key: 'karte', parent: card, before };
+    return null;
+  }
+  const tab = currentTab();
+  const key = Object.keys(COACH_TOURS).find(k => COACH_TOURS[k].tab === tab && !COACH_TOURS[k].trigger);
+  const pane = key && document.getElementById(`tab-${tab}`);
+  return pane ? { key, parent: pane, before: null } : null;
+}
 
 export default function CoachMarks() {
   const [tour, setTour] = useState(null); // { key, steps:[{el, title, text}] }
@@ -69,6 +89,24 @@ export default function CoachMarks() {
   const popRef = useRef(null);
   const tourRef = useRef(null);
   tourRef.current = tour;
+  const [replay, setReplay] = useState(null); // { key, el }
+  const hostsRef = useRef({});
+
+  // 「この画面の案内を見る」ボタンを今の画面に置き直す（画面の切り替え・カルテの開け閉めのたびに呼ぶ）
+  const syncReplay = useCallback(() => {
+    const spot = replaySpot();
+    if (!spot) { setReplay(r => (r ? null : r)); return; }
+    let el = hostsRef.current[spot.key];
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'cm-replay-host';
+      el.style.textAlign = 'right'; // 中身が無い時は高さ0（余白はボタン側に持たせる）
+      hostsRef.current[spot.key] = el;
+    }
+    const before = spot.before || spot.parent.firstChild;
+    if (el.parentNode !== spot.parent || (spot.before && el.nextSibling !== spot.before)) spot.parent.insertBefore(el, before === el ? el.nextSibling : before);
+    setReplay(r => (r && r.key === spot.key && r.el === el ? r : { key: spot.key, el }));
+  }, []);
 
   const markSeen = useCallback(key => {
     if (seenRef.current) seenRef.current.add(key);
@@ -119,6 +157,7 @@ export default function CoachMarks() {
       if (tourRef.current) end();
       const tab = btn.dataset.tab || btn.dataset.gotoTab;
       tryTab(tab);
+      setTimeout(syncReplay, 60);
     };
     document.addEventListener('click', onClick, true);
 
@@ -127,6 +166,7 @@ export default function CoachMarks() {
     let mo;
     if (modal) {
       mo = new MutationObserver(() => {
+        syncReplay();
         if (!modalOpen('#customer-detail-modal')) { if (tourRef.current?.key === 'karte') end(); return; }
         if (tourRef.current) return;
         const force = pendingKarte.current;
@@ -154,14 +194,19 @@ export default function CoachMarks() {
       setTimeout(() => start(key, { force: true }), 900);
     };
     window.addEventListener(PLAY_TOUR_EVENT, onPlay);
+    // 画面の切り替え（タブの active の付け外し）でもボタンを置き直す
+    const paneMo = new MutationObserver(() => syncReplay());
+    document.querySelectorAll('.tab-pane').forEach(p => paneMo.observe(p, { attributes: true, attributeFilter: ['class'] }));
+    syncReplay();
     return () => {
+      paneMo.disconnect();
       alive = false;
       clearTimeout(timer);
       document.removeEventListener('click', onClick, true);
       window.removeEventListener(PLAY_TOUR_EVENT, onPlay);
       mo?.disconnect();
     };
-  }, [start, end]);
+  }, [start, end, syncReplay]);
 
   // 光らせる場所を画面の真ん中に寄せて、枠の位置を測る（画面の大きさが変わったら測り直す）
   const step = tour?.steps[i] || null;
@@ -193,7 +238,20 @@ export default function CoachMarks() {
   }, [tour, end]);
   useEffect(() => { if (rect) popRef.current?.focus({ preventScroll: true }); }, [i, !!rect]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!tour || !step || !rect || typeof document === 'undefined') return null;
+  const replayBtn = replay && !tour && document.contains(replay.el)
+    ? createPortal(
+      <>
+        <style>{REPLAY_CSS}</style>
+        <button type="button" className="cm-replay" onClick={() => start(replay.key, { force: true })}
+          aria-label={`${COACH_TOURS[replay.key]?.label || 'この画面'}の案内をもう一度見る`}>
+          <span className="cm-replay-mark" aria-hidden="true">?</span>この画面の案内を見る
+        </button>
+      </>,
+      replay.el,
+    )
+    : null;
+
+  if (!tour || !step || !rect || typeof document === 'undefined') return replayBtn;
   const pad = 6;
   const spot = { top: rect.top - pad, left: rect.left - pad, width: rect.width + pad * 2, height: rect.height + pad * 2 };
   // 吹き出し：下に入れば下、入らなければ上。大きい要素（画面の半分以上）は画面の下に重ねる
