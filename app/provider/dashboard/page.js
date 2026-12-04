@@ -139,6 +139,17 @@ const DASHBOARD_CSS = `
       .pd-cpick-sel { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border-radius: 8px; background: #fffbeb; border: 1px solid #f3d27a; color: #1a1410; font-size: 13px; }
       .pd-cpick-sel button { margin-left: auto; border: 1px solid rgba(26,20,16,.2); background: #fff; border-radius: 99px; padding: 4px 12px; font-size: 12px; cursor: pointer; }
       .pd-cpick-note { margin: 0; font-size: 12px; color: rgba(26,20,16,.6); }
+      .staff-kinds { margin: 0 0 14px; border: 1px solid rgba(26,20,16,.12); border-radius: 12px; padding: 12px 14px; background: #fffdf7; color: #1a1410; }
+      .staff-kinds summary { cursor: pointer; font-size: 13px; font-weight: 800; }
+      .staff-kinds ol { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+      .staff-kinds li { font-size: 12.5px; line-height: 1.7; }
+      .staff-kinds li span { display: block; color: rgba(26,20,16,.7); }
+      .staff-kinds li .btn { font-size: 11.5px; padding: 3px 10px; margin-top: 4px; }
+      .staff-kinds p { margin: 8px 0 0; font-size: 12px; color: rgba(26,20,16,.65); }
+      .staff-caps { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
+      .staff-caps-h { font-size: 10.5px; font-weight: 800; color: rgba(26,20,16,.5); margin-right: 2px; }
+      .staff-cap { display: inline-flex; gap: 4px; font-size: 10.5px; padding: 1px 7px; border-radius: 99px; border: 1px solid rgba(26,20,16,.16); color: rgba(26,20,16,.6); background: #fff; }
+      .staff-cap.is-on { border-color: #86c9a3; background: #f0fdf4; color: #14532d; }
       .cust-grp { margin: 0 0 6px; font-size: 11.5px; font-weight: 800; color: #6b5212; }
       .cust-link-box { display: grid; gap: 10px; border: 1.5px solid #f3d27a; background: #fffbeb; color: #1a1410; border-radius: 12px; padding: 14px; margin-bottom: 14px; }
       .cust-more { margin-top: 14px; padding-top: 12px; border-top: 1px solid #f3f4f6; }
@@ -3303,6 +3314,13 @@ export default function ProviderDashboardPage() {
         ['login_email', 'login_password'].forEach(k => { editForm.elements[k].value = ''; });
         editForm.elements['login_role'].value = 'staff';
       }
+      // このスタッフに何が済んでいるか（2026-12-04）。staffLogins が取れない（権限の無い）時は、ログインの欄は出さない
+      const STAFF_ROLE_LABEL = { manager: '店長', staff: 'スタッフ' };
+      function staffCapsHtml(s) {
+        const login = staffLogins ? staffLogins.find(m => m.staff_id === s.id && m.status !== 'removed') : undefined;
+        const cap = (on, label, title) => `<span class="staff-cap${on ? ' is-on' : ''}" title="${esc(title)}">${esc(label)}<b>${on ? '済' : '未'}</b></span>`;
+        return `<div class="staff-caps"><span class="staff-caps-h">できること</span>${cap(s.is_public !== false && s.bookable !== false, '公開・指名', 'お店のページに出て、予約の時に指名できます')}${staffLogins ? cap(!!login, login ? `ログイン（${STAFF_ROLE_LABEL[login.role] || login.role}）` : 'ログイン', '管理画面に自分のIDで入れます') : ''}${cap(!!s.has_attendance_pin, '打刻の暗証番号', 'お店の端末で出勤・退勤を打刻できます')}${cap(!!s.line_user_id, 'シフトのLINE', 'シフト提出の催促がLINEで届きます')}</div>`;
+      }
       async function loadStaff() {
         if (!listEl) return;
         const authH = { 'Authorization': `Bearer ${getSupabaseToken()}` };
@@ -3337,6 +3355,7 @@ export default function ProviderDashboardPage() {
                 ${staffConds[s.id] ? `<span style="font-size:10px;background:#eef2ff;color:#4f46e5;padding:1px 6px;border-radius:99px">${esc(STAFF_EMP_LABEL[staffConds[s.id].employment_type] || '')}</span>` : ''}
                 ${s.bookable === false ? '<span style="font-size:10px;background:#f3f4f6;color:#9ca3af;padding:1px 6px;border-radius:99px">指名候補に出さない</span>' : s.booking_fee > 0 ? `<span style="font-size:10px;background:#eef2ff;color:#4338ca;padding:1px 6px;border-radius:99px">指名料¥${Number(s.booking_fee).toLocaleString()}</span>` : ''}
               </div>
+              ${staffCapsHtml(s)}
               ${s.experience_years ? `<span style="font-size:11px;color:#059669">経験${s.experience_years}年</span>` : ''}
               ${s.bio ? `<p style="font-size:12px;color:#9ca3af;margin:4px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.bio.slice(0, 60))}${s.bio.length > 60 ? '…' : ''}</p>` : ''}
               ${(s.strong_axes || []).length ? `<div style="margin-top:4px;">${(s.strong_axes || []).map(a => `<span style="font-size:10px;padding:1px 6px;border-radius:99px;background:#eff6ff;color:#2563eb;margin-right:4px;">${esc(STAFF_AXIS_LABEL[a] || a)}</span>`).join('')}</div>` : ''}
@@ -19182,12 +19201,22 @@ export default function ProviderDashboardPage() {
               <div>
                 <h2 style={{ margin: '0 0 4px', fontSize: '16px' }}>スタッフ管理</h2>
                 <p className="muted" style={{ margin: '0', fontSize: '12px', lineHeight: '1.6' }}>
-                  個人でやっている方は、ご自身を「スタッフ」として登録してください。<br />
-                  契約者公開ページの「スタッフ紹介」欄に表示されます。
+                  スタッフは、ここで1人につき1回登録します。個人でやっている方は、ご自身を登録してください。
                 </p>
               </div>
               <button type="button" className="btn" id="btn-add-staff" style={{ fontSize: '13px', padding: '7px 14px', flexShrink: '0' }}>＋ 追加</button>
             </div>
+            {/* スタッフ登録の種類（2026-12-04 実店舗の声：スタッフの登録が分かりづらい）。登録は1つで、必要な人にだけ「できること」を足す */}
+            <details className="staff-kinds" open>
+              <summary>スタッフの登録は1つ。必要な人にだけ、できることを足します</summary>
+              <ol>
+                <li><b>スタッフ登録（全員・この画面）</b><span>お名前を入れるだけで、予約の担当・カルテの担当・シフトに使えます。「公開ページに表示する」「予約時の指名候補に出す」で、お客様に見せるかを決めます。</span></li>
+                <li><b>管理画面へのログイン（任意）</b><span>スタッフが自分のIDで管理画面に入る時だけ。下の「編集」の「管理画面へのログイン」か、「ログインと通知」で作ります。役割（スタッフ・店長）で使えるメニューを分けられます。</span><button type="button" className="btn btn-ghost" data-goto-tab="members">ログインと通知を開く</button></li>
+                <li><b>打刻の暗証番号（勤怠を使う時）</b><span>お店の端末で出勤・退勤を打刻する時に使う4〜6桁の番号です。ログインとは別のものです。</span><button type="button" className="btn btn-ghost" data-goto-tab="attendance">打刻・勤怠記録を開く</button></li>
+                <li><b>シフトの提出とLINE（シフト管理を使う時）</b><span>スタッフ専用の提出リンクから希望を出します。リンクからLINEをつなぐと、締切の催促がLINEで届きます。Finemeのアカウントは要りません。</span><button type="button" className="btn btn-ghost" data-goto-tab="shift">シフト管理を開く</button></li>
+              </ol>
+              <p>どのスタッフに何が済んでいるかは、下の一覧の「できること」に出ます。</p>
+            </details>
             <div id="staff-list"><p className="muted">読み込み中…</p></div>
           </div>
 
@@ -21917,6 +21946,7 @@ export default function ProviderDashboardPage() {
           <div className="card stack" style={{ padding: '24px', gap: '14px', marginBottom: '16px' }}>
             <div>
               <h2 style={{ margin: '0 0 6px', fontSize: '16px' }}>スタッフのログイン</h2>
+              <p style={{ fontSize: '12.5px', margin: '0 0 6px', lineHeight: 1.7, color: '#1a1410' }}>ここで作るのは管理画面に入るためのログインだけです。予約の担当・シフト・勤怠に使うスタッフ本人の登録は「店舗設定」＞「スタッフ」で行い、下の「スタッフ登録との紐付け」で同じ人につなげます。<button type="button" className="btn btn-ghost" data-goto-tab="staff" style={{ fontSize: '12px', padding: '3px 10px', marginLeft: '6px' }}>スタッフを開く</button></p>
               <p style={{ fontSize: '13px', margin: 0, lineHeight: 1.7, color: '#1a1410' }}>スタッフが自分のメールアドレスでログインできます。誰が操作したかが操作ログに自動で残り、役割ごとに使えるメニューを分けられます。お店のアカウント（オーナー）は、これまでどおりすべて使えます。</p>
             </div>
             <div id="mb-list"></div>
