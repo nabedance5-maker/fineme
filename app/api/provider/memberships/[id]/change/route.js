@@ -27,6 +27,14 @@ async function __POST(request, { params }) {
   const { data: m } = await supabase.from('provider_memberships').select('*').eq('id', id).eq('provider_id', prov.id).maybeSingle();
   if (!m) return Response.json({ error: '会員が見つかりません' }, { status: 404 });
 
+  // 適用待ち（締め日統一で予定された休会・プラン変更）の取り消し。Stripe・契約はまだ変わっていないので、記録だけ戻す
+  if (body.kind === 'scheduled_cancel') {
+    const { data: row } = await supabase.from('provider_membership_changes').select('*').eq('id', body.request_id).eq('membership_id', m.id).maybeSingle();
+    if (!row || row.status !== 'scheduled') return Response.json({ error: '取り消せる予定が見つかりません' }, { status: 409 });
+    await supabase.from('provider_membership_changes').update({ status: 'withdrawn', operator, decided_at: now }).eq('id', row.id);
+    return Response.json({ ok: true });
+  }
+
   let req = null;
   if (body.request_id) {
     const { data } = await supabase.from('provider_membership_changes').select('*').eq('id', body.request_id).eq('membership_id', m.id).maybeSingle();
@@ -65,12 +73,17 @@ async function __POST(request, { params }) {
     return Response.json({ error: changeErrorMessage(e) }, { status: e.status || 500 });
   }
 
-  // 月額・割引・休会が変わったので、次の請求に入れる割引の明細を付け直し、次の請求を見積もりで点検する
-  // （Fineme が割引を入れる会員だけ。退会で次の請求が無い時は何もしない）
-  try { await syncManagedDiscount(supabase, stripe(), m.id); } catch (e) { console.error('[membership change] discount sync', e?.message); }
+  // 締め日統一（2026-12-10）：休会・プラン変更が「適用待ち」になった時は、まだ契約も請求も変わっていない。
+  // 記録は scheduled として残し、割引の付け直しもしない（適用する時に cron が行う）
+  const scheduled = !!result.scheduled;
+  if (!scheduled) {
+    // 月額・割引・休会が変わったので、次の請求に入れる割引の明細を付け直し、次の請求を見積もりで点検する
+    // （Fineme が割引を入れる会員だけ。退会で次の請求が無い時は何もしない）
+    try { await syncManagedDiscount(supabase, stripe(), m.id); } catch (e) { console.error('[membership change] discount sync', e?.message); }
+  }
 
   const rec = {
-    status: 'applied', from_plan_id: result.from_plan_id ?? m.plan_id, to_plan_id: result.to_plan_id ?? null,
+    status: scheduled ? 'scheduled' : 'applied', from_plan_id: result.from_plan_id ?? m.plan_id, to_plan_id: result.to_plan_id ?? null,
     timing: opts.timing || null, effective_date: result.effective_date, pause_until: kind === 'pause' ? opts.pause_until || null : null,
     operator, decided_at: now, detail: result.detail || null,
   };
@@ -79,7 +92,10 @@ async function __POST(request, { params }) {
 
   // お客様へのお知らせ（申請への返事のときは必ず、店舗の操作のときも休会・退会など契約が変わる操作は伝える）
   const { data: toPlan } = rec.to_plan_id ? await supabase.from('provider_membership_plans').select('name').eq('id', rec.to_plan_id).maybeSingle() : { data: null };
-  const msg = {
+  const msg = scheduled ? {
+    pause: `休会を受け付けました。${result.detail || ''}${result.pause_fee > 0 ? `休会中は、月会費のかわりに休会費（月額¥${result.pause_fee.toLocaleString()}）をお支払いいただきます。` : '休会中の月会費はかかりません。'}${opts.pause_until ? `再開は${ymd(opts.pause_until)}の予定です。` : ''}${(result.kept_options || []).length ? `オプション（${result.kept_options.join('・')}）は休会中も続きます。` : ''}${(result.stopped_options || []).length ? `オプション（${result.stopped_options.join('・')}）は休会中は止まります。` : ''}`,
+    plan_change: `プラン変更を受け付けました。${result.detail || ''}変更先は「${toPlan?.name || ''}」です。`,
+  }[kind] : {
     pause: `休会を受け付けました。${opts.pause_until ? `${ymd(opts.pause_until)}に再開します。` : '再開のご希望はお店にお伝えください。'}${result.pause_fee > 0 ? `休会中は、月会費のかわりに休会費（月額¥${result.pause_fee.toLocaleString()}）をお支払いいただきます（次回の引き落としから）。` : '休会中の月会費はかかりません。'}${(result.kept_options || []).length ? `オプション（${result.kept_options.join('・')}）は休会中も続きます。` : ''}${(result.stopped_options || []).length ? `オプション（${result.stopped_options.join('・')}）は休会中は止まります。` : ''}`,
     resume: '休会から再開しました。次回から月会費の引き落としが再開します。',
     plan_change: `プランを「${toPlan?.name || ''}」に変更しました（${ymd(result.effective_date)}から新しい月額）。`,

@@ -4,7 +4,7 @@
 import { useState } from 'react';
 
 const KIND_LABEL = { pause: '休会', resume: '休会から再開', plan_change: 'プラン変更', cancel: '退会', cancel_undo: '退会の取り消し' };
-const STATUS_LABEL = { requested: '店舗が確認中', applied: '反映済み', declined: 'お断り', withdrawn: '取り下げ' };
+const STATUS_LABEL = { requested: '店舗が確認中', applied: '反映済み', scheduled: '適用待ち', declined: 'お断り', withdrawn: '取り下げ' };
 const ymd = d => (d ? String(d).slice(0, 10).replace(/-/g, '/') : '');
 const tomorrow = () => { const t = new Date(Date.now() + 9 * 3600000); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
 
@@ -22,6 +22,19 @@ function cancelGuide(billing) {
   );
 }
 
+// 今日申し込んだ場合に、いつから休会・新しいプランになるか（締め日は退会と共用。でお要望 2026-12-10）
+function changeGuide(billing, kind) {
+  const c = billing?.change_if_today;
+  if (!c) return null;
+  const from = c.targetLabel ? `${c.targetLabel}から` : `${ymd(c.effectiveDate)}からの期間から`;
+  return (
+    <p>
+      今日申し込むと、<b>{from}{kind === 'pause' ? '休会になります' : '新しいプランになります'}</b>。
+      {c.inTime ? `締め日は${ymd(c.cutoff)}です。` : `締め日（${ymd(c.cutoff)}）を過ぎているため、翌々月分からの適用になります。`}
+    </p>
+  );
+}
+
 export default function RequestPanel({ detail, token, onChanged }) {
   const [kind, setKind] = useState(null);
   const [planId, setPlanId] = useState('');
@@ -31,6 +44,7 @@ export default function RequestPanel({ detail, token, onChanged }) {
   const [msg, setMsg] = useState('');
 
   const pending = (detail.changes || []).find(c => c.status === 'requested');
+  const scheduled = (detail.changes || []).find(c => c.status === 'scheduled');
   const otherPlans = (detail.plans || []).filter(p => p.id !== detail.plan_id);
   const history = (detail.changes || []).filter(c => c.status !== 'requested');
 
@@ -63,10 +77,17 @@ export default function RequestPanel({ detail, token, onChanged }) {
         <span>状態：{detail.paused_at ? `休会中${detail.pause_fee ? `（休会費 月額¥${Number(detail.pause_fee).toLocaleString()}）` : ''}${detail.pause_until ? `（${ymd(detail.pause_until)}に再開）` : ''}` : '通常'}{detail.cancel_at ? `・${ymd(detail.cancel_at)}で退会予定` : ''}</span>
       </div>
 
+      {scheduled && (
+        <div className="mrq-box">
+          <p>「{KIND_LABEL[scheduled.kind]}」は店舗が承認済みで、<b>{ymd(scheduled.effective_date)}の請求分から</b>適用予定です。</p>
+          {scheduled.kind === 'plan_change' && scheduled.to_plan_name && <p>変更先：{scheduled.to_plan_name}</p>}
+        </div>
+      )}
+
       {pending ? (
         <div className="mrq-box">
           <p>「{KIND_LABEL[pending.kind]}」の申請を店舗が確認中です（{ymd(pending.created_at)}）。</p>
-          {pending.kind === 'plan_change' && <p>変更先：{pending.to_plan_name}（次回の引き落としから）</p>}
+          {pending.kind === 'plan_change' && <p>変更先：{pending.to_plan_name}（お店の締め日に合わせて適用されます）</p>}
           {pending.kind === 'cancel' && <p>{pending.effective_date ? `${ymd(pending.effective_date)}で退会` : `お店の締め日に合わせて退会（申し込んだ日：${ymd(pending.created_at)}）`}</p>}
           <button type="button" className="mrq-btn mrq-ghost" disabled={sending} onClick={() => post({ action: 'withdraw', request_id: pending.id })}>申請を取り下げる</button>
         </div>
@@ -84,8 +105,8 @@ export default function RequestPanel({ detail, token, onChanged }) {
           {kind && (
             <div className="mrq-box">
               <p className="mrq-strong">{KIND_LABEL[kind]}を申請する</p>
-              {kind === 'pause' && <><p>{Number(detail.pause_fee_setting) > 0 ? `休会中は、月会費のかわりに休会費（月額¥${Number(detail.pause_fee_setting).toLocaleString()}）がかかります（次回の引き落としから）。` : '休会中は月会費がかかりません。'}{detail.pause_keep_options_setting ? 'オプションは休会中も続きます。' : 'オプションも休会中は止まります。'}再開日を決めている場合は選んでください。</p><label>再開の希望日（任意）<input type="date" min={tomorrow()} value={date} onChange={e => setDate(e.target.value)} /></label></>}
-              {kind === 'plan_change' && <label>変更先のプラン<select value={planId} onChange={e => setPlanId(e.target.value)}><option value="">選んでください</option>{otherPlans.map(p => <option key={p.id} value={p.id}>{p.name}（月額¥{Number(p.monthly_price).toLocaleString()}）</option>)}</select><span className="mrq-hint">次回の引き落としから新しい月額になります。</span></label>}
+              {kind === 'pause' && <>{changeGuide(detail.billing, 'pause')}<p>{Number(detail.pause_fee_setting) > 0 ? `休会中は、月会費のかわりに休会費（月額¥${Number(detail.pause_fee_setting).toLocaleString()}）がかかります（休会が始まる月分から）。` : '休会中は月会費がかかりません。'}{detail.pause_keep_options_setting ? 'オプションは休会中も続きます。' : 'オプションも休会中は止まります。'}再開日を決めている場合は選んでください。</p><label>再開の希望日（任意）<input type="date" min={tomorrow()} value={date} onChange={e => setDate(e.target.value)} /></label></>}
+              {kind === 'plan_change' && <>{changeGuide(detail.billing, 'plan_change')}<label>変更先のプラン<select value={planId} onChange={e => setPlanId(e.target.value)}><option value="">選んでください</option>{otherPlans.map(p => <option key={p.id} value={p.id}>{p.name}（月額¥{Number(p.monthly_price).toLocaleString()}）</option>)}</select></label></>}
               {kind === 'cancel' && <>{cancelGuide(detail.billing)}<label>退会の希望日（任意。お店と相談のうえで決める場合）<input type="date" min={tomorrow()} value={date} onChange={e => setDate(e.target.value)} /></label></>}
               {kind !== 'resume' && <label>理由・お店へのひとこと（任意）<input maxLength={300} value={reason} onChange={e => setReason(e.target.value)} /></label>}
               <div className="mrq-actions">
