@@ -40,6 +40,12 @@ export async function GET(request) {
         kind: row.kind,
         to_plan_id: row.to_plan_id,
         pause_until: row.pause_until,
+        // 適用待ちの休会は、承認した時点の休会費・続けるオプションで適用する（今のお店の設定に寄せない）。
+        // 記録が無い（カラム追加前に作られた予定）は undefined にして、お店の設定どおりに適用する
+        ...(row.kind === 'pause' ? {
+          pause_fee: row.pause_fee ?? undefined,
+          keep_option_item_ids: Array.isArray(row.keep_option_item_ids) ? row.keep_option_item_ids : undefined,
+        } : {}),
         timing: 'period_end',
         apply_scheduled: true, // 締め日判定はせず、その場で適用する
         requested_at: row.created_at,

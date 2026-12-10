@@ -86,9 +86,19 @@ async function __POST(request, { params }) {
     status: scheduled ? 'scheduled' : 'applied', from_plan_id: result.from_plan_id ?? m.plan_id, to_plan_id: result.to_plan_id ?? null,
     timing: opts.timing || null, effective_date: result.effective_date, pause_until: kind === 'pause' ? opts.pause_until || null : null,
     operator, decided_at: now, detail: result.detail || null,
+    // 適用待ちの休会は、承認した時点の休会費・続けるオプションを記録に残す（cron が期日にその内容で適用する。
+    // supabase-membership-changes-pause-options.sql が必要）
+    ...(scheduled && kind === 'pause' ? { pause_fee: result.pause_fee ?? null, keep_option_item_ids: result.pause_keep_option_item_ids || [] } : {}),
   };
-  if (req) await supabase.from('provider_membership_changes').update(rec).eq('id', req.id);
-  else await supabase.from('provider_membership_changes').insert({ ...rec, provider_id: prov.id, membership_id: m.id, kind, reason: opts.reason || null, requested_by: 'store' });
+  const { error: recError } = req
+    ? await supabase.from('provider_membership_changes').update(rec).eq('id', req.id)
+    : await supabase.from('provider_membership_changes').insert({ ...rec, provider_id: prov.id, membership_id: m.id, kind, reason: opts.reason || null, requested_by: 'store' });
+  if (recError) {
+    console.error('[membership change] record save', recError.message);
+    // 適用待ちは記録が残らなければ何も起きていないのと同じなので、黙って成功にせずエラーで返す
+    // （カラム追加のSQLが未実行の環境ではここで止まる。即時反映への化け込みはしない）
+    if (scheduled) return Response.json({ error: '適用待ちの保存に失敗しました。時間をおいてもう一度お試しください' }, { status: 500 });
+  }
 
   // お客様へのお知らせ（申請への返事のときは必ず、店舗の操作のときも休会・退会など契約が変わる操作は伝える）
   const { data: toPlan } = rec.to_plan_id ? await supabase.from('provider_membership_plans').select('name').eq('id', rec.to_plan_id).maybeSingle() : { data: null };
