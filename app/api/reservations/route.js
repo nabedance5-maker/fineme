@@ -334,9 +334,14 @@ export async function POST(request) {
     if (closedRow) {
       return Response.json({ error: 'この日は臨時休業のため予約できません' }, { status: 409 });
     }
-    // 定休日（でお確認2026-09-28）の最終確認。
+    // 定休日（でお確認2026-09-28）の最終確認。ただし臨時開業日に登録された日は
+    // 営業日として扱い、弾かない。臨時開業日テーブルが無い環境ではクエリが
+    // エラーになり data は null（＝臨時開業日なしとして従来どおり定休日で弾く。fail-soft）。
     if (isClosedWeekday(providerFeatureRow.business_hours, slotRow.date)) {
-      return Response.json({ error: 'この日は定休日のため予約できません' }, { status: 409 });
+      const { data: openRow } = await supabase.from('provider_open_dates').select('date').eq('provider_id', provider_id).eq('date', slotRow.date).maybeSingle();
+      if (!openRow) {
+        return Response.json({ error: 'この日は定休日のため予約できません' }, { status: 409 });
+      }
     }
     const { data: bookedRows } = await supabase.from('reservations').select('id').eq('slot_id', slot_id).in('status', OCCUPYING_STATUSES);
     if ((bookedRows?.length || 0) >= slotRow.capacity) {

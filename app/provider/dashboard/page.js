@@ -4079,19 +4079,23 @@ export default function ProviderDashboardPage() {
       // 全日が休みに見えてしまうため、1つでも曜日設定がある場合だけ判定する。
       let shiftBH = {};
       let shiftClosedDates = new Set();
+      let shiftOpenDates = new Set(); // 臨時開業日
       const SHIFT_WD_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
       let closedInfoLoaded = false;
       async function loadClosedInfo() {
         closedInfoLoaded = true;
-        const [bhRes, cdRes] = await Promise.all([
+        const [bhRes, cdRes, odRes] = await Promise.all([
           fetch('/api/provider/business-hours', { headers: authHeadersShift() }).catch(() => null),
           fetch('/api/provider/closed-dates', { headers: authHeadersShift() }).catch(() => null),
+          fetch('/api/provider/open-dates', { headers: authHeadersShift() }).catch(() => null),
         ]);
         if (bhRes?.ok) shiftBH = (await bhRes.json()).business_hours || {};
         if (cdRes?.ok) shiftClosedDates = new Set(((await cdRes.json()) || []).map(r => r.date));
+        if (odRes?.ok) shiftOpenDates = new Set(((await odRes.json()) || []).map(r => r.date));
       }
       function isShiftClosed(date) {
-        if (shiftClosedDates.has(date)) return true;
+        if (shiftClosedDates.has(date)) return true; // 臨時休業日が最優先
+        if (shiftOpenDates.has(date)) return false; // 臨時開業日は営業日
         if (!Object.keys(shiftBH).length) return false;
         const h = shiftBH[SHIFT_WD_KEYS[new Date(date + 'T00:00:00Z').getUTCDay()]];
         return !h || h.closed || !h.open || !h.close;
@@ -8060,6 +8064,48 @@ export default function ProviderDashboardPage() {
           document.querySelectorAll(tabSel).forEach(btn => btn.addEventListener('click', loadClosedDates, { once: false }));
           if (tabKeys.includes(new URLSearchParams(location.search).get('tab'))) loadClosedDates();
         }
+
+        // 臨時開業日（定休日の曜日を、特定の1日だけ営業日にする。臨時休業日の裏返し）。
+        if (ids.openList) {
+          const WEEKDAY_JA_OD = ['日', '月', '火', '水', '木', '金', '土'];
+          async function loadOpenDates() {
+            const listEl3 = document.getElementById(ids.openList);
+            if (!listEl3) return;
+            const res = await fetch('/api/provider/open-dates', { headers: { Authorization: `Bearer ${getSupabaseToken()}` } });
+            const rows = res.ok ? await res.json() : [];
+            if (!rows.length) { listEl3.innerHTML = '<p class="muted" style="font-size:12.5px">今後の臨時開業日はありません。</p>'; return; }
+            listEl3.innerHTML = rows.map(r => {
+              const d = new Date(`${r.date}T00:00:00`);
+              return `
+                <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--color-bg);border-radius:8px;margin-bottom:4px">
+                  <span style="flex:1;font-size:13px">${r.date}（${WEEKDAY_JA_OD[d.getDay()]}） ${esc(String(r.open || '').slice(0, 5))}〜${esc(String(r.close || '').slice(0, 5))}${r.reason ? `<span class="muted" style="margin-left:6px">${esc(r.reason)}</span>` : ''}</span>
+                  <button type="button" class="btn btn-ghost" style="font-size:11px;padding:3px 8px;color:#ef4444" data-open-del="${r.date}">削除</button>
+                </div>`;
+            }).join('');
+            listEl3.querySelectorAll('[data-open-del]').forEach(btn => btn.addEventListener('click', async () => {
+              await fetch(`/api/provider/open-dates?date=${btn.dataset.openDel}`, { method: 'DELETE', headers: { Authorization: `Bearer ${getSupabaseToken()}` } });
+              loadOpenDates();
+            }));
+          }
+          document.getElementById(ids.openAddBtn)?.addEventListener('click', async () => {
+            const dateInput = document.getElementById(ids.openDateInput);
+            const openInput = document.getElementById(ids.openTimeOpen);
+            const closeInput = document.getElementById(ids.openTimeClose);
+            const reasonInput = document.getElementById(ids.openReasonInput);
+            if (!dateInput?.value) { showToast('日付を選んでください'); return; }
+            if (!openInput?.value || !closeInput?.value) { showToast('営業時間（開始・終了）を入力してください'); return; }
+            const res = await fetch('/api/provider/open-dates', {
+              method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getSupabaseToken()}` },
+              body: JSON.stringify({ date: dateInput.value, open: openInput.value, close: closeInput.value, reason: reasonInput?.value.trim() || null }),
+            });
+            if (!res.ok) { const e = await res.json().catch(() => ({})); showToast('エラー: ' + (e.error || '不明')); return; }
+            dateInput.value = ''; openInput.value = ''; closeInput.value = ''; if (reasonInput) reasonInput.value = '';
+            showToast('臨時開業日を追加しました');
+            loadOpenDates();
+          });
+          document.querySelectorAll(tabSel).forEach(btn => btn.addEventListener('click', loadOpenDates, { once: false }));
+          if (tabKeys.includes(new URLSearchParams(location.search).get('tab'))) loadOpenDates();
+        }
       }
 
       setupBusinessHoursEditor({
@@ -8067,12 +8113,14 @@ export default function ProviderDashboardPage() {
         bulkApplyBtn: 'bh-bulk-apply-btn', durationSelect: null, saveBtn: 'business-hours-save-btn',
         saveMsg: 'business-hours-save-msg', generateNowBtn: null,
         closedList: 'closed-dates-list', closedDateInput: 'closed-date-input', closedReasonInput: 'closed-date-reason', closedAddBtn: 'closed-date-add-btn',
+        openList: 'open-dates-list', openDateInput: 'open-date-input', openTimeOpen: 'open-date-open', openTimeClose: 'open-date-close', openReasonInput: 'open-date-reason', openAddBtn: 'open-date-add-btn',
       });
       setupBusinessHoursEditor({
         tab: 'business-hours', editor: 'bh2-editor', bulkOpen: 'bh2-bulk-open', bulkClose: 'bh2-bulk-close',
         bulkApplyBtn: 'bh2-bulk-apply-btn', durationSelect: null, saveBtn: 'bh2-save-btn',
         saveMsg: 'bh2-save-msg', generateNowBtn: null,
         closedList: 'bh2-closed-dates-list', closedDateInput: 'bh2-closed-date-input', closedReasonInput: 'bh2-closed-date-reason', closedAddBtn: 'bh2-closed-date-add-btn',
+        openList: 'bh2-open-dates-list', openDateInput: 'bh2-open-date-input', openTimeOpen: 'bh2-open-date-open', openTimeClose: 'bh2-open-date-close', openReasonInput: 'bh2-open-date-reason', openAddBtn: 'bh2-open-date-add-btn',
       });
 
       // 同時に保持できる予約数の上限・予約可能時間の締切（でお要望2026-09-14／
@@ -14270,11 +14318,13 @@ export default function ProviderDashboardPage() {
       // どの日も「定休日です」と出てしまっていた（でお指摘 2026-10-22・繰り返し指摘）。
       let hoursLoaded = false, weekLoaded = false;
       let closedDatesSet = new Set(); // 臨時休業日（YYYY-MM-DD）
+      let openDatesMap = {}; // 臨時開業日 { 'YYYY-MM-DD': {open, close} }
       const WEEKDAY_KEYS_BH = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
       async function loadCalendarRange() {
-        const [bhRes, closedRes] = await Promise.all([
+        const [bhRes, closedRes, openRes] = await Promise.all([
           fetch('/api/provider/business-hours', { headers: authHeadersCal() }),
           fetch('/api/provider/closed-dates', { headers: authHeadersCal() }),
+          fetch('/api/provider/open-dates', { headers: authHeadersCal() }),
         ]);
         if (bhRes.ok) {
           const { business_hours } = await bhRes.json();
@@ -14284,6 +14334,11 @@ export default function ProviderDashboardPage() {
         if (closedRes.ok) {
           const rows = await closedRes.json();
           closedDatesSet = new Set((rows || []).map(r => r.date));
+        }
+        // 臨時開業日（取得できなければ「なし」として扱う。fail-soft）
+        if (openRes.ok) {
+          const rows = await openRes.json().catch(() => []);
+          openDatesMap = Object.fromEntries((rows || []).map(r => [r.date, { open: r.open, close: r.close }]));
         }
         const opens = [], closes = [];
         let overnight = false;
@@ -14305,7 +14360,8 @@ export default function ProviderDashboardPage() {
       // 「指名なしとか、トレーニングの枠って営業しない日なら確実に入らないのかな?」に
       // 対応する形で、カレンダー側も休業日をシンプルに「定休日です」と表示するようにした）。
       function isDateClosed(dateStr) {
-        if (closedDatesSet.has(dateStr)) return true;
+        if (closedDatesSet.has(dateStr)) return true; // 臨時休業日が最優先
+        if (openDatesMap[dateStr]) return false; // 臨時開業日は営業日として扱う
         const d = new Date(`${dateStr}T00:00:00`);
         const hours = businessHoursData[WEEKDAY_KEYS_BH[d.getDay()]];
         return !hours || hours.closed || !hours.open || !hours.close;
@@ -14316,6 +14372,17 @@ export default function ProviderDashboardPage() {
       // 表示中の日付の曜日の営業時間から、RANGE内で営業時間外にあたる区間を返す。
       function outOfHoursIntervalsFor(dateStr) {
         const d = new Date(`${dateStr}T00:00:00`);
+        // 臨時開業日（臨時休業日でない場合）は、その日の登録時間で判定する
+        const od = openDatesMap[dateStr];
+        if (od && od.open && od.close && !closedDatesSet.has(dateStr)) {
+          const oMin = timeToMinutes(od.open);
+          let cMin = timeToMinutes(od.close);
+          if (cMin <= oMin) cMin = 24 * 60; // 翌日までの営業は、この日の24時まで
+          const out = [];
+          if (oMin > RANGE_START_MIN) out.push({ start: RANGE_START_MIN, end: Math.min(oMin, RANGE_END_MIN) });
+          if (cMin < RANGE_END_MIN) out.push({ start: Math.max(cMin, RANGE_START_MIN), end: RANGE_END_MIN });
+          return out;
+        }
         const hours = businessHoursData[WEEKDAY_KEYS_BH[d.getDay()]];
         if (!hours || hours.closed || !hours.open || !hours.close) {
           return [{ start: RANGE_START_MIN, end: RANGE_END_MIN }]; // 休業日はRANGE全体が対象外
@@ -19746,6 +19813,20 @@ export default function ProviderDashboardPage() {
               </div>
               <div id="closed-dates-list"></div>
             </div>
+
+            {/* 臨時開業日（定休日の曜日を、特定の1日だけ営業日にする。臨時休業日の裏返し） */}
+            <div style={{ marginTop: '10px', paddingTop: '14px', borderTop: '1px solid rgba(26,20,16,0.08)' }}>
+              <h4 style={{ margin: '0 0 4px', fontSize: '13px' }}>臨時開業日</h4>
+              <p className="muted" style={{ fontSize: '12px', margin: '0 0 8px' }}>定休日の曜日を、特定の1日だけ営業日にできます。その日はここで設定した時間で予約を受け付けます。シフト管理をご利用の場合、この日のシフト登録も必要です。</p>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: '10px' }}>
+                <div className="form-field" style={{ marginBottom: 0 }}><label>日付</label><input type="date" id="open-date-input" /></div>
+                <div className="form-field" style={{ marginBottom: 0 }}><label>開始</label><input type="time" id="open-date-open" /></div>
+                <div className="form-field" style={{ marginBottom: 0 }}><label>終了</label><input type="time" id="open-date-close" /></div>
+                <div className="form-field" style={{ marginBottom: 0, minWidth: '140px' }}><label>理由（任意）</label><input type="text" id="open-date-reason" placeholder="例：特別営業" /></div>
+                <button type="button" className="btn btn-ghost" id="open-date-add-btn" style={{ fontSize: '12px', padding: '6px 14px' }}>追加</button>
+              </div>
+              <div id="open-dates-list"></div>
+            </div>
           </div>
 
           {/* 保存を1つにまとめた「変更を保存する」（2026-11-30 再評価）。各項目の保存ボタンは隠し、変えた項目だけをここから保存する */}
@@ -19790,6 +19871,20 @@ export default function ProviderDashboardPage() {
                 <button type="button" className="btn btn-ghost" id="bh2-closed-date-add-btn" style={{ fontSize: '12px', padding: '6px 14px' }}>追加</button>
               </div>
               <div id="bh2-closed-dates-list"></div>
+            </div>
+
+            {/* 臨時開業日（定休日の曜日を、特定の1日だけ営業日にする。臨時休業日の裏返し） */}
+            <div style={{ marginTop: '10px', paddingTop: '14px', borderTop: '1px solid rgba(26,20,16,0.08)' }}>
+              <h4 style={{ margin: '0 0 4px', fontSize: '13px' }}>臨時開業日</h4>
+              <p className="muted" style={{ fontSize: '12px', margin: '0 0 8px' }}>定休日の曜日を、特定の1日だけ営業日にできます。その日はここで設定した時間で予約を受け付けます。シフト管理をご利用の場合、この日のシフト登録も必要です。</p>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: '10px' }}>
+                <div className="form-field" style={{ marginBottom: 0 }}><label>日付</label><input type="date" id="bh2-open-date-input" /></div>
+                <div className="form-field" style={{ marginBottom: 0 }}><label>開始</label><input type="time" id="bh2-open-date-open" /></div>
+                <div className="form-field" style={{ marginBottom: 0 }}><label>終了</label><input type="time" id="bh2-open-date-close" /></div>
+                <div className="form-field" style={{ marginBottom: 0, minWidth: '140px' }}><label>理由（任意）</label><input type="text" id="bh2-open-date-reason" placeholder="例：特別営業" /></div>
+                <button type="button" className="btn btn-ghost" id="bh2-open-date-add-btn" style={{ fontSize: '12px', padding: '6px 14px' }}>追加</button>
+              </div>
+              <div id="bh2-open-dates-list"></div>
             </div>
           </div>
         </div>
