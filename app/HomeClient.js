@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { TRACKS, getKnownTrackId } from '@/lib/track';
 import { MONITOR_CAMPAIGN, isMonitorOpen, monitorDeadlineShort } from '@/lib/monitor-campaign';
@@ -8,22 +8,23 @@ import { MONITOR_CAMPAIGN, isMonitorOpen, monitorDeadlineShort } from '@/lib/mon
 const AXIS_LABELS = { body:'体型・ボディ', eyebrow:'眉毛', fashion:'服・コーデ', hair:'髪・ヘア', skin:'肌・エステ', teeth:'歯・口元', nail:'爪' };
 const AXIS_ICONS  = { body:'体', eyebrow:'眉', fashion:'服', hair:'髪', skin:'肌', teeth:'歯', nail:'爪' };
 
+// トップページのジャンル見本市用データ。img は仮素材（Unsplash）。差し替え時は URL を置き換える。
 const CATEGORIES = [
-  {cat:'gym',      icon:'体',  label:'パーソナルジム',     sub:'体型・姿勢を変える'},
-  {cat:'eyebrow',  icon:'眉',  label:'眉毛サロン',         sub:'顔の印象を即日変える'},
-  {cat:'fashion',  icon:'服',  label:'ファッション',       sub:'似合う服で自信をつくる'},
-  {cat:'hair',     icon:'髪',  label:'ヘア',               sub:'毎朝の自信を変える'},
-  {cat:'esthetic', icon:'肌',  label:'肌・エステ',         sub:'清潔感を底上げする'},
-  {cat:'colordiagnosis',icon:'色', label:'パーソナルカラー診断', sub:'似合う色で印象が変わる'},
-  {cat:'bonediagnosis', icon:'骨', label:'骨格診断',           sub:'自分の基準を知る'},
-  {cat:'diagnosis',     icon:'診', label:'診断（総合）',        sub:'複合診断・イメコン'},
-  {cat:'consulting',icon:'談', label:'外見トータルサポート', sub:'変容の全体地図を描く'},
-  {cat:'whitening',icon:'歯',  label:'歯のホワイトニング', sub:'笑顔への自信をつくる'},
-  {cat:'makeup',   icon:'粧',  label:'メイクアップ',       sub:'清潔感を意図的に演出する'},
-  {cat:'hairremoval',icon:'毛',label:'脱毛',               sub:'なめらかさで印象を変える'},
-  {cat:'aga',      icon:'髪',  label:'AGA・薄毛治療',      sub:'髪の悩みと向き合う'},
-  {cat:'orthodontics',icon:'歯',label:'歯科矯正',          sub:'笑顔の質を長期で変える'},
-  {cat:'nail',     icon:'爪',  label:'ネイル',             sub:'細部まで気を配る人になる'},
+  {cat:'gym',      icon:'体',  label:'パーソナルジム',     sub:'体型・姿勢を変える',       img:'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?q=80&w=1000&auto=format&fit=crop', menus:['パーソナルトレーニング','姿勢改善','食事指導']},
+  {cat:'eyebrow',  icon:'眉',  label:'眉毛サロン',         sub:'顔の印象を即日変える',     img:'https://images.unsplash.com/photo-1512496015851-a90fb38ba796?q=80&w=1000&auto=format&fit=crop', menus:['眉スタイリング','眉ワックス','間引き']},
+  {cat:'fashion',  icon:'服',  label:'ファッション',       sub:'似合う服で自信をつくる',   img:'https://images.unsplash.com/photo-1445205170230-053b83016050?q=80&w=1000&auto=format&fit=crop', menus:['同行ショッピング','コーデ提案']},
+  {cat:'hair',     icon:'髪',  label:'ヘア',               sub:'毎朝の自信を変える',       img:'https://images.unsplash.com/photo-1560066984-138dadb4c035?q=80&w=1000&auto=format&fit=crop', menus:['カット','ヘッドスパ','似合わせ相談']},
+  {cat:'esthetic', icon:'肌',  label:'肌・エステ',         sub:'清潔感を底上げする',       img:'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?q=80&w=1000&auto=format&fit=crop', menus:['フェイシャル','肌診断','毛穴ケア']},
+  {cat:'colordiagnosis',icon:'色', label:'パーソナルカラー診断', sub:'似合う色で印象が変わる', img:'https://images.unsplash.com/photo-1526045478516-99145907023c?q=80&w=1000&auto=format&fit=crop', menus:['16タイプ診断','シーズン診断']},
+  {cat:'bonediagnosis', icon:'骨', label:'骨格診断',           sub:'自分の基準を知る',         img:'https://images.unsplash.com/photo-1517836357463-d25dfeac3438?q=80&w=1000&auto=format&fit=crop', menus:['骨格診断','コーデ提案']},
+  {cat:'diagnosis',     icon:'診', label:'診断（総合）',        sub:'複合診断・イメコン',       img:'https://images.unsplash.com/photo-1506126613408-eca07ce68773?q=80&w=1000&auto=format&fit=crop', menus:['総合診断','優先順位の設計']},
+  {cat:'consulting',icon:'談', label:'外見トータルサポート', sub:'変容の全体地図を描く',     img:'https://images.unsplash.com/photo-1521791136064-7986c2920216?q=80&w=1000&auto=format&fit=crop', menus:['伴走サポート','計画設計']},
+  {cat:'whitening',icon:'歯',  label:'歯のホワイトニング', sub:'笑顔への自信をつくる',     img:'https://images.unsplash.com/photo-1606811841689-23dfddce3e95?q=80&w=1000&auto=format&fit=crop', menus:['オフィスホワイトニング','ホームホワイトニング']},
+  {cat:'makeup',   icon:'粧',  label:'メイクアップ',       sub:'清潔感を意図的に演出する', img:'https://images.unsplash.com/photo-1487412947147-5cebf100ffc2?q=80&w=1000&auto=format&fit=crop', menus:['メイクレッスン','眉メイク']},
+  {cat:'hairremoval',icon:'毛',label:'脱毛',               sub:'なめらかさで印象を変える', img:'https://images.unsplash.com/photo-1544161515-4ab6ce6db874?q=80&w=1000&auto=format&fit=crop', menus:['全身脱毛','髭脱毛','部位別脱毛']},
+  {cat:'aga',      icon:'髪',  label:'AGA・薄毛治療',      sub:'髪の悩みと向き合う',       img:'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?q=80&w=1000&auto=format&fit=crop', menus:['AGA相談','内服・外用処方']},
+  {cat:'orthodontics',icon:'歯',label:'歯科矯正',          sub:'笑顔の質を長期で変える',   img:'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?q=80&w=1000&auto=format&fit=crop', menus:['マウスピース矯正','ワイヤー矯正']},
+  {cat:'nail',     icon:'爪',  label:'ネイル',             sub:'細部まで気を配る人になる', img:'https://images.unsplash.com/photo-1604654894610-df63bc536371?q=80&w=1000&auto=format&fit=crop', menus:['ネイルケア','甘皮ケア']},
 ];
 
 // 発揮カテゴリ（出口）：変わった自分を世界に見せる
@@ -65,6 +66,99 @@ function JournalBlock({ label, listHref, articles }) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+// トップページのジャンル見本市。このセクションの目的は個人向けナビではなく、
+// 「このサイトでどんなジャンルの店舗が扱われているか」を示すこと。掲載店舗数は出さない。
+// ステージは約4.5秒で自動切替し、タイルのタップでも切り替わる。遷移はステージのボタンからのみ。
+function GenreShowcase() {
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [reduced, setReduced] = useState(false);
+  const timerRef = useRef(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReduced(mq.matches);
+    const onChange = (e) => setReduced(e.matches);
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    return () => { if (mq.removeEventListener) mq.removeEventListener('change', onChange); };
+  }, []);
+
+  // index が変わるたびにタイマーを張り直す（タイル選択時も次の自動切替まで4.5秒あく）
+  useEffect(() => {
+    if (paused || reduced) return undefined;
+    timerRef.current = setInterval(() => {
+      setIndex((i) => (i + 1) % CATEGORIES.length);
+    }, 4500);
+    return () => clearInterval(timerRef.current);
+  }, [paused, reduced, index]);
+
+  // 次の2件を先読みして、切り替え時に写真が白まないようにする
+  useEffect(() => {
+    [1, 2].forEach((n) => {
+      const im = new Image();
+      im.src = CATEGORIES[(index + n) % CATEGORIES.length].img;
+    });
+  }, [index]);
+
+  const current = CATEGORIES[index];
+
+  return (
+    <div>
+      <p className="categories-eyebrow">Finemeで探せるお店</p>
+      <h2 className="categories-title">外見磨きの専門店、15ジャンル</h2>
+
+      <div
+        className="gs-stage"
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        onTouchStart={() => setPaused(true)}
+        onTouchEnd={() => setPaused(false)}
+      >
+        <img key={current.cat} src={current.img} alt="" className="gs-stage-img" />
+        <div className="gs-stage-shade" />
+        <div className="gs-stage-body">
+          <div className="gs-stage-row">
+            <span className="gs-stage-kanji">{current.icon}</span>
+            <div>
+              <p className="gs-stage-name">{current.label}</p>
+              <p className="gs-stage-sub">{current.sub}</p>
+            </div>
+            <span className="gs-stage-count">{index + 1} / {CATEGORIES.length}</span>
+          </div>
+          <div className="gs-chips">
+            {current.menus.map((m) => (
+              <span key={m} className="gs-chip">{m}</span>
+            ))}
+          </div>
+          <Link href={`/search?category=${current.cat}`} className="gs-cta">
+            このジャンルの店舗を見る →
+          </Link>
+        </div>
+        {!reduced && (
+          <div className="gs-bar">
+            <div key={index} className="gs-bar-fill" style={{ opacity: paused ? 0 : 1 }} />
+          </div>
+        )}
+      </div>
+
+      <div className="gs-grid">
+        {CATEGORIES.map((c, i) => (
+          <button
+            key={c.cat}
+            type="button"
+            className={`gs-tile${i === index ? ' gs-tile-active' : ''}`}
+            aria-pressed={i === index}
+            onClick={() => setIndex(i)}
+          >
+            <span className="gs-tile-kanji">{c.icon}</span>
+            <span className="gs-tile-name">{c.label}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -397,6 +491,31 @@ export default function HomePage() {
         .cat-icon { font-size: 24px; }
         .cat-label { font-size: 12px; font-weight: 700; color: var(--color-fg, #0d1117); text-align: center; line-height: 1.3; }
         .cat-sub { font-size: 10px; color: var(--color-muted, #7a6e65); text-align: center; line-height: 1.4; }
+
+        /* ── Genre Showcase ── */
+        .gs-stage { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid rgba(232,228,220,0.15); background: #0d1420; height: 260px; }
+        .gs-stage-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: gs-fade .45s ease; }
+        @keyframes gs-fade { from { opacity: 0; } to { opacity: 1; } }
+        .gs-stage-shade { position: absolute; inset: 0; background: linear-gradient(200deg, rgba(6,12,22,0.05) 35%, rgba(6,12,22,0.92)); }
+        .gs-stage-body { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 20px 16px; }
+        .gs-stage-row { display: flex; align-items: center; gap: 14px; }
+        .gs-stage-kanji { font-family: 'Shippori Mincho', Georgia, serif; font-size: 46px; line-height: 1; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,0.7); }
+        .gs-stage-name { font-family: 'Shippori Mincho', Georgia, serif; font-size: 20px; font-weight: 700; color: #fff; margin: 0; }
+        .gs-stage-sub { font-size: 12px; color: rgba(232,228,220,0.75); margin: 3px 0 0; }
+        .gs-stage-count { margin-left: auto; font-size: 12px; color: var(--color-gold, #c8a45a); border: 1px solid rgba(200,164,90,0.6); padding: 4px 9px; border-radius: 99px; white-space: nowrap; }
+        .gs-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+        .gs-chip { font-size: 11px; color: #e6ecf3; background: rgba(255,255,255,0.13); border: 1px solid rgba(255,255,255,0.18); padding: 4px 9px; border-radius: 99px; }
+        .gs-cta { display: inline-block; margin-top: 14px; background: var(--color-gold, #c8a45a); color: #14100a; font-weight: 700; font-size: 13px; padding: 10px 18px; border-radius: 10px; text-decoration: none; }
+        .gs-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,0.15); }
+        .gs-bar-fill { height: 100%; background: var(--color-gold, #c8a45a); animation: gs-progress 4.5s linear forwards; transition: opacity .3s; }
+        @keyframes gs-progress { from { width: 0%; } to { width: 100%; } }
+        .gs-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+        @media (min-width: 641px) { .gs-grid { grid-template-columns: repeat(5, 1fr); } .gs-stage { height: 300px; } }
+        .gs-tile { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 9px; cursor: pointer; border: 1px solid rgba(232,228,220,0.14); background: rgba(255,255,255,0.04); color: inherit; text-align: left; transition: border-color .15s, background .15s; font-family: inherit; }
+        .gs-tile:hover { border-color: rgba(200,164,90,0.6); }
+        .gs-tile-active { border-color: var(--color-gold, #c8a45a); background: rgba(200,164,90,0.13); }
+        .gs-tile-kanji { font-family: 'Shippori Mincho', Georgia, serif; font-size: 19px; line-height: 1; color: var(--color-fg, #f0ece4); }
+        .gs-tile-name { font-size: 11px; font-weight: 700; line-height: 1.3; color: var(--color-fg, #f0ece4); }
       `}</style>
 
       <main>
@@ -662,17 +781,7 @@ export default function HomePage() {
         {(loggedIn && diagnosis) ? (
         <section className="categories-section">
           <div className="categories-inner">
-            <p className="categories-eyebrow">あなたの変容ルートを深める</p>
-            <h2 className="categories-title">専門家・サービスから次の一手を選ぶ</h2>
-            <div className="cat-grid">
-              {CATEGORIES.map(({ cat, icon, label, sub }) => (
-                <Link key={cat} href={`/search?category=${cat}`} className="cat-card">
-                  <span className="cat-icon">{icon}</span>
-                  <span className="cat-label">{label}</span>
-                  <span className="cat-sub">{sub}</span>
-                </Link>
-              ))}
-            </div>
+            <GenreShowcase />
 
             {/* ── STEP 2：発揮のステージ ── */}
             <div style={{
@@ -738,18 +847,8 @@ export default function HomePage() {
               Me Scanで地図を描く
             </Link>
             <p style={{ fontSize: '12px', color: 'rgba(255,255,255,0.25)', margin: '16px 0 0' }}>約3分 · 匿名 · 登録不要</p>
-            <div style={{ marginTop: '36px', paddingTop: '28px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-              <p style={{ fontSize: '12px', color: 'rgba(255,255,255,0.3)', margin: '0 0 12px' }}>すでに始める場所が決まっている方</p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'center' }}>
-                {CATEGORIES.slice(0, 6).map(({ cat, icon, label }) => (
-                  <Link key={cat} href={`/search?category=${cat}`} style={{ fontSize: '12px', padding: '6px 14px', border: '1px solid rgba(255,255,255,0.12)', borderRadius: '8px', color: 'rgba(255,255,255,0.45)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                    {icon} {label}
-                  </Link>
-                ))}
-                <Link href="/search" style={{ fontSize: '12px', padding: '6px 14px', border: '1px solid rgba(236,232,223,0.11)', borderRadius: '8px', color: 'rgba(200,164,90,0.5)', textDecoration: 'none' }}>
-                  全カテゴリ →
-                </Link>
-              </div>
+            <div style={{ marginTop: '48px', paddingTop: '36px', borderTop: '1px solid rgba(255,255,255,0.06)', textAlign: 'left' }}>
+              <GenreShowcase />
             </div>
           </div>
         </section>
