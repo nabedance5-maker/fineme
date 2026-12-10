@@ -12,7 +12,7 @@ import { LANDING_TAB_OPTIONS, CALENDAR_AXIS_OPTIONS, CALENDAR_DEFAULT_VIEW_OPTIO
 import { WEEKDAY_LABEL_BH } from '@/lib/business-hours-labels';
 import { REQUEST_MODES, normalizeFormat, resolveRule, describeRule } from '@/lib/shift-request-format';
 import { CYCLES as SHIFT_CYCLES, normalizeCycle, upcomingWindows } from '@/lib/shift-windows';
-import { normalizeCycle as normalizeMembershipCycle, billingSchedule as membershipSchedule, cancelPlan as membershipCancelPlan, cycleError as membershipCycleError, describeCycle as describeMembershipCycle, jstToday as membershipJstToday, addDays as addDaysMembership } from '@/lib/membership-cycle';
+import { normalizeCycle as normalizeMembershipCycle, billingSchedule as membershipSchedule, cancelPlan as membershipCancelPlan, changeStartPlan as membershipChangeStartPlan, cycleError as membershipCycleError, describeCycle as describeMembershipCycle, jstToday as membershipJstToday, addDays as addDaysMembership } from '@/lib/membership-cycle';
 import { rangeLabel } from '@/lib/time-span';
 import { membershipReceipt, receiptDisplay } from '@/lib/membership-receipt';
 import PageDesignSettings from './PageDesignSettings';
@@ -6790,7 +6790,7 @@ export default function ProviderDashboardPage() {
               <label>入会金（円）<input data-f="initial_fee" type="number" min="0" value="${p.initial_fee || ''}" placeholder="0（なし）"></label>
             </div>
             <label class="pl-wide">説明（入会ページに出ます）<input data-f="description" value="${esc(p.description || '')}" placeholder="任意"></label>
-            <p class="pl-note">入会金は最初のお支払いに1回だけ足して請求します。請求日・初月の扱い・退会の締め日は「入会手続きの設定」で決めます。</p>
+            <p class="pl-note">入会金は最初のお支払いに1回だけ足して請求します。請求日・初月の扱い・締め日は「入会手続きの設定」で決めます。</p>
           </section>
           <section class="pl-sec"><h4>オプション</h4>
             ${(R.options || []).length ? `<div class="pl-opts">${R.options.map(o => `<div class="pl-opt"><span>${esc(o.name)}（月額${fmtYen(o.monthly_price)}）</span><select data-pl-opt="${o.id}">
@@ -7031,8 +7031,8 @@ export default function ProviderDashboardPage() {
           <div style="font-size:12.5px;font-weight:700;margin-top:10px">入会金を請求する時</div>
           ${radio('mbs-fee', 'approval', st.initial_fee_timing, 'お店が入会を承認した時', '入会日が先の方でも、承認した日に入会金をいただきます')}
           ${radio('mbs-fee', 'first_dues', st.initial_fee_timing, '最初の月会費のお支払いと一緒に', '入会日が先の方は、その時まで入会金を請求しません（例：3か月後から入会なら、3か月後の最初の請求で）')}
-          <div style="font-size:12.5px;font-weight:700;margin-top:10px">退会の締め日</div>
-          <div data-mbs-cut-fixed style="display:${st.billing_mode === 'fixed_day' ? '' : 'none'};font-size:13px;margin-top:4px">毎月 <select data-mbs-cut style="${sel}">${dayOpts(st.cancel_cutoff_day)}</select> 締め<br><span class="muted" style="font-size:11.5px;line-height:1.6">締め日までに退会を申し込んだ人はその月分まで、過ぎてから申し込んだ人は翌月分まで払って退会になります。お客様が申し込んだ日で判定します（お店の承認が遅れても不利になりません）。</span></div>
+          <div style="font-size:12.5px;font-weight:700;margin-top:10px">締め日（退会・プラン変更・休会）</div>
+          <div data-mbs-cut-fixed style="display:${st.billing_mode === 'fixed_day' ? '' : 'none'};font-size:13px;margin-top:4px">毎月 <select data-mbs-cut style="${sel}">${dayOpts(st.cancel_cutoff_day)}</select> 締め<br><span class="muted" style="font-size:11.5px;line-height:1.6">退会は、締め日までに申し込んだ人がその月分まで、過ぎてから申し込んだ人が翌月分まで払って退会になります。プラン変更と休会は、締め日までに申し込むと翌月分から、過ぎてから申し込むと翌々月分から適用になります。お客様が申し込んだ日で判定します（お店の承認が遅れても不利になりません）。</span></div>
           <div data-mbs-cut-anniv style="display:${st.billing_mode === 'anniversary' ? '' : 'none'};font-size:13px;margin-top:4px">次の請求日の <input type="number" data-mbs-before min="0" max="27" value="${st.cancel_cutoff_days_before}" style="width:64px;${sel}" /> 日前まで</div>
           <p data-mbs-err style="color:#b42318;font-size:12px;margin:6px 0 0"></p>
           <div data-mbs-preview style="margin-top:10px;padding:10px 12px;border-radius:8px;background:#fff;font-size:12.5px;line-height:1.7"></div>
@@ -7053,8 +7053,11 @@ export default function ProviderDashboardPage() {
           const nextYm = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}`;
           const reqIn = c.billing_mode === 'fixed_day' ? `${nextYm}-${String(Math.max(1, c.cancel_cutoff_day)).padStart(2, '0')}` : null;
           const cp = reqIn ? membershipCancelPlan(c, { requestDate: reqIn, startDate: ex }) : null;
+          const cs = reqIn ? membershipChangeStartPlan(c, { requestDate: reqIn, startDate: ex }) : null;
+          const cs2 = reqIn ? membershipChangeStartPlan(c, { requestDate: addDaysMembership(reqIn, 1), startDate: ex }) : null;
           box.querySelector('[data-mbs-preview]').innerHTML = `<b>例：月会費10,000円、今日承認して${md(ex)}入会の場合</b><br>${lines.join('<br>')}<br>`
-            + (cp ? `<b>退会の例</b>：${md(reqIn)}（締め日）に申し込むと${esc(cp.lastMonthLabel)}まで、${cp.lastCharge ? `最後の請求は${md(cp.lastCharge)}` : 'それ以降の請求なし'}。翌日に申し込むと翌月分までになります。` : '');
+            + (cp ? `<b>退会の例</b>：${md(reqIn)}（締め日）に申し込むと${esc(cp.lastMonthLabel)}まで、${cp.lastCharge ? `最後の請求は${md(cp.lastCharge)}` : 'それ以降の請求なし'}。翌日に申し込むと翌月分までになります。` : '')
+            + (cs && cs2 ? `<br><b>プラン変更・休会の例</b>：${md(reqIn)}（締め日）に申し込むと${esc(cs.targetLabel)}から、翌日に申し込むと${esc(cs2.targetLabel)}からになります。` : '');
         };
         box.querySelectorAll('input,select').forEach(el => el.addEventListener('change', preview));
         preview();
@@ -7160,9 +7163,9 @@ export default function ProviderDashboardPage() {
       });
 
       // ── 休会・プラン変更・退会（でお要望 2026-10-19：hacomono差分 #4） ──
-      const CHANGE_LABEL = { pause: '休会', resume: '休会から再開', plan_change: 'プラン変更', cancel: '退会', cancel_undo: '退会の取り消し', decline: 'お断り', option_add: 'オプション追加', option_remove: 'オプション解除', discount_apply: '割引の適用', discount_remove: '割引の解除' };
-      const CHANGE_STATUS = { requested: '申請中', applied: '反映済み', declined: 'お断り', withdrawn: '取り下げ' };
-      const TIMING_LABEL = { now: '今すぐ', period_end: '今の支払い期間の終わり', date: '日付を指定' };
+      const CHANGE_LABEL = { pause: '休会', resume: '休会から再開', plan_change: 'プラン変更', cancel: '退会', cancel_undo: '退会の取り消し', decline: 'お断り', option_add: 'オプション追加', option_remove: 'オプション解除', discount_apply: '割引の適用', discount_remove: '割引の解除', scheduled_cancel: '適用待ちの取り消し' };
+      const CHANGE_STATUS = { requested: '申請中', applied: '反映済み', scheduled: '適用待ち', declined: 'お断り', withdrawn: '取り下げ' };
+      const TIMING_LABEL = { now: '今すぐ', period_end: 'お店の締め日どおり', date: '日付を指定' };
       const ymd = d => (d ? String(d).slice(0, 10).replace(/-/g, '/') : '');
       function stateChips(m) {
         const chips = [];
@@ -7183,9 +7186,10 @@ export default function ProviderDashboardPage() {
           lines.push(['変更前', `${m.plan_name || ''}（月額${fmtYen(m.plan_price)}）`], ['変更後', to ? `${to.name}（月額${fmtYen(to.monthly_price)}）` : '—']);
           if (timing) lines.push(['反映', TIMING_LABEL[timing] || timing]);
         } else if (kind === 'pause') {
+          if (timing !== 'now') lines.push(['反映', 'お店の締め日どおり（翌月分または翌々月分から）']);
           lines.push(['再開日', ymd(p.pause_until || req?.pause_until) || '未定（手動で再開）']);
           const fee = p.request_id ? Number(m.default_pause_fee || 0) : Number(p.pause_fee || 0);
-          lines.push(['休会中の月額', fee > 0 ? `休会費 ${fmtYen(fee)}（次回の引き落としから）` : '無料（引き落としなし）']);
+          lines.push(['休会中の月額', fee > 0 ? `休会費 ${fmtYen(fee)}（休会が始まる月分から）` : '無料（引き落としなし）']);
           if ((m.option_items || []).length) {
             const keep = p.request_id ? (m.default_pause_keep_options ? m.option_items.map(i => i.id) : []) : (p.keep_option_item_ids || []);
             const kept = m.option_items.filter(i => keep.includes(i.id)).map(i => i.name);
@@ -7299,9 +7303,10 @@ export default function ProviderDashboardPage() {
         if (!box) return;
         if (m.status !== 'active') { box.innerHTML = ''; return; }
         const req = (m.changes || []).find(c => c.status === 'requested');
+        const sched = (m.changes || []).find(c => c.status === 'scheduled');
         const otherPlans = (m.plans || []).filter(p => p.id !== m.plan_id);
         const reqText = c => [
-          c.kind === 'plan_change' && `変更先：${esc(c.to_plan_name || '')}（次回の引き落としから）`,
+          c.kind === 'plan_change' && `変更先：${esc(c.to_plan_name || '')}（お店の締め日に合わせて適用されます）`,
           c.kind === 'pause' && `再開の希望日：${c.pause_until ? ymd(c.pause_until) : '未定'}`,
           c.kind === 'cancel' && `退会の希望：${c.effective_date ? `${ymd(c.effective_date)}で退会` : '今の支払い期間の終わりで退会'}`,
           c.reason && `理由：${esc(c.reason)}`,
@@ -7315,6 +7320,11 @@ export default function ProviderDashboardPage() {
             <b>お客様から「${CHANGE_LABEL[req.kind]}」の申請があります（${ymd(req.created_at)}）</b>
             <div>${reqText(req)}</div>
             <div class="mbr-actions"><button type="button" class="btn" data-mbr-req-ok="${req.id}">承認して反映する</button><button type="button" class="btn btn-ghost" data-mbr-req-ng="${req.id}">お断りする</button></div>
+          </div>` : ''}
+          ${sched ? `<div class="mbr-req">
+            <b>「${CHANGE_LABEL[sched.kind]}」の適用待ちです（${ymd(sched.effective_date)}の請求分から）</b>
+            <div>${sched.detail ? esc(sched.detail) : ''}</div>
+            <div class="mbr-actions"><button type="button" class="btn btn-ghost" data-mbr-sched-cancel="${sched.id}">予定を取り消す</button></div>
           </div>` : ''}
           <div class="mbr-actions">
             ${m.paused_at ? '<button type="button" class="btn btn-ghost" data-mbr-act="resume">休会から再開する</button>' : '<button type="button" class="btn btn-ghost" data-mbr-act="pause">休会する</button>'}
@@ -7340,7 +7350,7 @@ export default function ProviderDashboardPage() {
           const res = await fetch(`/api/provider/memberships/${m.id}/change`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...authH() }, body: JSON.stringify(payload) });
           const d = await res.json().catch(() => ({}));
           if (!res.ok) { if (detailMsg) detailMsg.textContent = d.error || '反映できませんでした'; return; }
-          showToast(okText);
+          showToast(d.scheduled && d.detail ? d.detail : okText);
           openDetail(m.id); loadApplications();
         };
         renderExtras(m, send);
@@ -7348,15 +7358,15 @@ export default function ProviderDashboardPage() {
           const act = b.dataset.mbrAct;
           if (act === 'resume') { send({ kind: 'resume' }, '休会から再開しました'); return; }
           if (act === 'cancel_undo') { send({ kind: 'cancel_undo' }, '退会の予定を取り消しました'); return; }
-          if (act === 'pause') formEl.innerHTML = `<div class="mbr-form"><b>休会する</b><p>すでに払った期間はそのままです。休会費が0円なら休会中は引き落としません。金額を入れると、次回の引き落としから月会費のかわりに休会費を引き落とし、再開するとプランの月額に戻ります。再開日を決めると、その日に自動で再開します。</p><label>休会費（月額・円）<input type="number" id="mbr-f-fee" min="0" max="1000000" step="1" inputmode="numeric" value="${Number(m.default_pause_fee || 0)}"></label>${(m.option_items || []).length ? `<div><span style="font-size:12.5px;font-weight:600">休会中も続けるオプション（チェックしないものは休会中は止まります）</span>${m.option_items.map(i => `<label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" data-mbr-keep-opt="${i.id}"${m.default_pause_keep_options ? ' checked' : ''}>${esc(i.name)}（月額${fmtYen(i.monthly_price)}）</label>`).join('')}</div>` : ''}<label>再開日（任意）<input type="date" id="mbr-f-until" min="${tomorrow}"></label><label>理由・メモ（任意）<input id="mbr-f-reason" maxlength="200"></label><div class="mbr-actions"><button type="button" class="btn" id="mbr-f-go">休会にする</button><button type="button" class="btn btn-ghost" id="mbr-f-x">やめる</button></div></div>`;
-          if (act === 'plan_change') formEl.innerHTML = `<div class="mbr-form"><b>プランを変更する</b><label>変更先のプラン<select id="mbr-f-plan">${otherPlans.map(p => `<option value="${p.id}">${esc(p.name)}（月額¥${Number(p.monthly_price).toLocaleString()}）</option>`).join('')}</select></label><label>いつから<select id="mbr-f-timing"><option value="period_end">次回の引き落としから新しい月額（差額の精算なし）</option><option value="now">今日から（差額を日割りで次回の請求に加減）</option></select></label><div class="mbr-actions"><button type="button" class="btn" id="mbr-f-go">変更する</button><button type="button" class="btn btn-ghost" id="mbr-f-x">やめる</button></div></div>`;
+          if (act === 'pause') formEl.innerHTML = `<div class="mbr-form"><b>休会する</b><p>すでに払った期間はそのままです。休会費が0円なら休会中は引き落としません。金額を入れると、休会が始まる月分から月会費のかわりに休会費を引き落とし、再開するとプランの月額に戻ります。再開日を決めると、その日に自動で再開します。</p><label>いつから<select id="mbr-f-timing"><option value="period_end">お店の締め日どおり（締め日までの申し出は翌月分から、過ぎていれば翌々月分から）</option><option value="now">今すぐ（次回の引き落としから）</option></select></label><label>休会費（月額・円）<input type="number" id="mbr-f-fee" min="0" max="1000000" step="1" inputmode="numeric" value="${Number(m.default_pause_fee || 0)}"></label>${(m.option_items || []).length ? `<div><span style="font-size:12.5px;font-weight:600">休会中も続けるオプション（チェックしないものは休会中は止まります）</span>${m.option_items.map(i => `<label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" data-mbr-keep-opt="${i.id}"${m.default_pause_keep_options ? ' checked' : ''}>${esc(i.name)}（月額${fmtYen(i.monthly_price)}）</label>`).join('')}</div>` : ''}<label>再開日（任意）<input type="date" id="mbr-f-until" min="${tomorrow}"></label><label>理由・メモ（任意）<input id="mbr-f-reason" maxlength="200"></label><div class="mbr-actions"><button type="button" class="btn" id="mbr-f-go">休会にする</button><button type="button" class="btn btn-ghost" id="mbr-f-x">やめる</button></div></div>`;
+          if (act === 'plan_change') formEl.innerHTML = `<div class="mbr-form"><b>プランを変更する</b><label>変更先のプラン<select id="mbr-f-plan">${otherPlans.map(p => `<option value="${p.id}">${esc(p.name)}（月額¥${Number(p.monthly_price).toLocaleString()}）</option>`).join('')}</select></label><label>いつから<select id="mbr-f-timing"><option value="period_end">お店の締め日どおり（締め日までの申し出は翌月分から、過ぎていれば翌々月分から）</option><option value="now">今日から（差額を日割りで次回の請求に加減）</option></select></label><div class="mbr-actions"><button type="button" class="btn" id="mbr-f-go">変更する</button><button type="button" class="btn btn-ghost" id="mbr-f-x">やめる</button></div></div>`;
           if (act === 'cancel') formEl.innerHTML = `<div class="mbr-form"><b>退会する</b><label>退会日<select id="mbr-f-timing"><option value="period_end">お店の締め日どおり（締め日までの申し込みはその月分まで、過ぎていれば翌月分まで）</option><option value="date">日付を指定</option><option value="now">今すぐ（返金はしません）</option></select></label><label id="mbr-f-date-wrap" style="display:none">退会日<input type="date" id="mbr-f-date" min="${tomorrow}"></label><label>退会の理由（任意）<input id="mbr-f-reason" maxlength="200"></label><div class="mbr-actions"><button type="button" class="btn" id="mbr-f-go">退会を確定する</button><button type="button" class="btn btn-ghost" id="mbr-f-x">やめる</button></div></div>`;
           document.getElementById('mbr-f-x')?.addEventListener('click', () => { formEl.innerHTML = ''; });
           const tEl = document.getElementById('mbr-f-timing');
           if (act === 'cancel') tEl?.addEventListener('change', () => { document.getElementById('mbr-f-date-wrap').style.display = tEl.value === 'date' ? '' : 'none'; });
           document.getElementById('mbr-f-go')?.addEventListener('click', () => {
             const reason = document.getElementById('mbr-f-reason')?.value || '';
-            if (act === 'pause') send({ kind: 'pause', pause_until: document.getElementById('mbr-f-until').value || null, pause_fee: document.getElementById('mbr-f-fee')?.value || 0, keep_option_item_ids: [...formEl.querySelectorAll('[data-mbr-keep-opt]:checked')].map(el => el.dataset.mbrKeepOpt), reason }, '休会にしました');
+            if (act === 'pause') send({ kind: 'pause', timing: tEl?.value || 'period_end', pause_until: document.getElementById('mbr-f-until').value || null, pause_fee: document.getElementById('mbr-f-fee')?.value || 0, keep_option_item_ids: [...formEl.querySelectorAll('[data-mbr-keep-opt]:checked')].map(el => el.dataset.mbrKeepOpt), reason }, '休会にしました');
             if (act === 'plan_change') send({ kind: 'plan_change', to_plan_id: document.getElementById('mbr-f-plan').value, timing: tEl.value }, 'プランを変更しました');
             if (act === 'cancel') {
               const date = document.getElementById('mbr-f-date').value;
@@ -7366,6 +7376,7 @@ export default function ProviderDashboardPage() {
           });
         }));
         box.querySelector('[data-mbr-req-ok]')?.addEventListener('click', e => send({ request_id: e.currentTarget.dataset.mbrReqOk }, '申請を承認して反映しました'));
+        box.querySelector('[data-mbr-sched-cancel]')?.addEventListener('click', e => send({ kind: 'scheduled_cancel', request_id: e.currentTarget.dataset.mbrSchedCancel }, '予定を取り消しました'));
         box.querySelector('[data-mbr-req-ng]')?.addEventListener('click', e => {
           const rid = e.currentTarget.dataset.mbrReqNg;
           formEl.innerHTML = `<div class="mbr-form"><b>申請をお断りする</b><label>お客様へのひとこと（任意・LINEでお知らせします）<input id="mbr-f-note" maxlength="200"></label><div class="mbr-actions"><button type="button" class="btn" id="mbr-f-go">お断りする</button><button type="button" class="btn btn-ghost" id="mbr-f-x">やめる</button></div></div>`;
