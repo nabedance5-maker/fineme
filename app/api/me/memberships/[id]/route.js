@@ -1,7 +1,7 @@
 // GET /api/me/memberships/[id] → 自分の入会申込の詳細（同意した規約全文を含む）
 export const dynamic = 'force-dynamic';
 import { getSupabase } from '@/lib/supabase';
-import { nextCharge, cancelPlan, describeCycle, memberCycle, normalizeCycle, jstToday } from '@/lib/membership-cycle';
+import { nextCharge, cancelPlan, changeStartPlan, describeCycle, memberCycle, normalizeCycle, jstToday } from '@/lib/membership-cycle';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 
@@ -42,6 +42,8 @@ export async function GET(request, { params }) {
       next_billing_date: next?.date || null,
       next_billing_label: next?.label || null,
       cancel_if_today: m.cancel_at ? null : cancelPlan(cyc, { requestDate: today, nextBilling: next?.date, startDate: m.billing_start_date }),
+      // 今日プラン変更・休会を申し込んだら、いつから効くか（締め日は退会と共用・2026-12-10）
+      change_if_today: changeStartPlan(cyc, { requestDate: today, nextBilling: next?.date, startDate: m.billing_start_date }),
     };
   }
 

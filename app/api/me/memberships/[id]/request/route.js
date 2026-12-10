@@ -35,6 +35,9 @@ export async function POST(request, { params }) {
   if (settings && settings.allow_online_requests === false) return Response.json({ error: 'この店舗では、休会・退会などのお手続きを店頭で受け付けています。店舗にお問い合わせください' }, { status: 403 });
   const { data: pending } = await supabase.from('provider_membership_changes').select('id').eq('membership_id', m.id).eq('status', 'requested').limit(1).maybeSingle();
   if (pending) return Response.json({ error: '店舗が確認中の申請があります。取り下げてから申請し直してください' }, { status: 409 });
+  // 適用待ち（締め日統一で予定された休会・プラン変更）がある間は、新しい申請を受けない（予定が重なると適用の順序が崩れるため）
+  const { data: scheduled } = await supabase.from('provider_membership_changes').select('id').eq('membership_id', m.id).eq('status', 'scheduled').limit(1).maybeSingle();
+  if (scheduled) return Response.json({ error: 'すでに適用待ちの変更があります。詳しくは店舗にお問い合わせください' }, { status: 409 });
 
   const kind = body.kind;
   const row = { provider_id: m.provider_id, membership_id: m.id, kind, status: 'requested', requested_by: 'customer', from_plan_id: m.plan_id, reason: String(body.reason || '').slice(0, 500) || null };
@@ -72,7 +75,7 @@ export async function POST(request, { params }) {
     const customerName = `${m.last_name || ''} ${m.first_name || ''}`.trim() || 'お客様';
     const lines = [
       `今のプラン：${pn[m.plan_id] || '—'}`,
-      kind === 'plan_change' && `変更先：${pn[row.to_plan_id]}（次回の引き落としから）`,
+      kind === 'plan_change' && `変更先：${pn[row.to_plan_id]}（お店の締め日に合わせて適用されます）`,
       kind === 'pause' && `再開の希望日：${row.pause_until ? ymd(row.pause_until) : '未定'}`,
       kind === 'cancel' && `退会の希望：${row.effective_date ? `${ymd(row.effective_date)}で退会` : '今の支払い期間の終わりで退会'}`,
       row.reason && `理由：${row.reason}`,
