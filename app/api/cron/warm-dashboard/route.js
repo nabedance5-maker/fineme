@@ -16,6 +16,7 @@ const PATHS = [
   '/api/provider/classes',
   '/api/provider/resources',
   '/api/provider/closed-dates',
+  '/api/provider/open-dates',
   '/api/provider/calendar',
   '/api/provider/staff-blocks',
   '/api/provider/shift-entries/for-range',
