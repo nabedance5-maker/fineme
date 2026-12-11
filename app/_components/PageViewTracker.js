@@ -1,7 +1,7 @@
 'use client';
 // サイトの閲覧を Fineme 自身のデータベースに記録する（運営管理画面のアナリティクス用。渡邉指摘 2026-11-06）。
 // ページを開くたび（画面の切り替えも含む）に /api/track へ1件送る。個人を特定する情報は送らない。
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 
 function rid() {
@@ -17,12 +17,16 @@ function stored(storage, key) {
 
 export default function PageViewTracker() {
   const pathname = usePathname();
+  const prevPath = useRef(null);
   useEffect(() => {
     if (!pathname) return;
+    const prev = prevPath.current;
+    prevPath.current = pathname;
     try {
       const sp = new URLSearchParams(window.location.search);
       const body = JSON.stringify({
         path: pathname,
+        prev: prev || '',
         ref: document.referrer || '',
         vid: stored(localStorage, 'fineme:vid'),
         sid: stored(sessionStorage, 'fineme:sid'),
