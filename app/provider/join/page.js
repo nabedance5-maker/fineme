@@ -22,10 +22,10 @@ const MARQUEE = ['AI専属コンサル', 'LINEで完結する予約', 'チケッ
 
 // ② 悩み
 const PROBLEMS = [
-  { g: '去', h: '気づいたら、来なくなっている', p: '2回目の予約が入らないまま、半年たっていたお客様。離れたことにすら気づけないまま、毎月少しずつ常連が減っていきます。' },
-  { g: '人', h: 'お客様のことが、自分の頭の中にしかない', p: '前回のメニュー、好み、気をつけること、回数券の残り。スタッフが増えるほど共有できず、担当が変わると関係も途切れます。' },
-  { g: '時', h: '予約・連絡・お金の管理に追われる', p: '日程の往復、前日の確認、月会費の未払いの確認、売上の転記、シフトの取りまとめ。営業後の事務で一日が終わります。' },
-  { g: '散', h: 'ツールがばらばらで、つながらない', p: '予約はこれ、決済はあれ、顧客はスプレッドシート、連絡は個人のLINE。数字を見ようとしても、どこにも全体が載っていません。' },
+  { g: '去', h: '気づいたら、来なくなっている', p: '離れたことに気づけないまま、常連が減っていく。' },
+  { g: '人', h: 'お客様のことが、自分の頭の中にしかない', p: '担当が変わると、お客様との関係も途切れてしまう。' },
+  { g: '時', h: '予約・連絡・お金の管理に追われる', p: '営業後の事務で、一日が終わってしまう。' },
+  { g: '散', h: 'ツールがばらばらで、つながらない', p: '数字を見ようとしても、全体がどこにも載っていない。' },
 ];
 
 // ③ 痛みの増幅
@@ -159,6 +159,80 @@ const JSON_LD = [
   },
 ];
 
+
+// Problemカードの場面イラスト（2026-12-11 視覚化リデザイン①）。文字を読まなくても場面が伝わる画にする
+function ProblemArt({ kind }) {
+  const ink = '#4a4f59';
+  const brass = '#b58f2a';
+  const faint = 'rgba(74,79,89,.35)';
+  if (kind === 0) {
+    // 顧客リストの断片：下の行ほど薄れ、最終来店が半年前
+    const rows = [0, 1, 2];
+    return (
+      <svg viewBox="0 0 320 118" className="pj-problem-art" role="img" aria-label="最終来店から半年たったお客様がリストの中で薄れていく様子">
+        {rows.map((r) => (
+          <g key={r} opacity={1 - r * 0.32}>
+            <circle cx="34" cy={26 + r * 36} r="11" fill="none" stroke={ink} strokeWidth="2" />
+            <rect x="56" y={20 + r * 36} width={120 - r * 18} height="9" rx="4.5" fill={faint} />
+            <rect x="56" y={34 + r * 36} width={76 - r * 10} height="7" rx="3.5" fill={faint} opacity="0.6" />
+          </g>
+        ))}
+        <g>
+          <rect x="206" y="74" width="104" height="30" rx="15" fill="none" stroke={brass} strokeWidth="2" strokeDasharray="5 4" />
+          <text x="258" y="94" textAnchor="middle" fontSize="13" fontWeight="700" fill={brass}>最終来店 半年前</text>
+        </g>
+      </svg>
+    );
+  }
+  if (kind === 1) {
+    // 頭の中のメモが散らかる画
+    return (
+      <svg viewBox="0 0 320 118" className="pj-problem-art" role="img" aria-label="お客様の情報が店主の頭の中のメモとして散らかっている様子">
+        <path d="M118 108 v-14 c-16-6-26-20-26-38 0-24 18-42 42-42 22 0 38 14 42 34 l10 16 c1 3-1 6-5 6 h-7 v38 z" fill="none" stroke={ink} strokeWidth="2.5" strokeLinejoin="round" />
+        {[[52, 30, -8], [196, 18, 6], [238, 58, -5], [44, 76, 7]].map(([x, y, rot], i) => (
+          <g key={i} transform={`rotate(${rot} ${x + 26} ${y + 13})`}>
+            <rect x={x} y={y} width="52" height="26" rx="5" fill="#fff" stroke={brass} strokeWidth="1.8" />
+            <rect x={x + 8} y={y + 7} width="36" height="5" rx="2.5" fill={faint} />
+            <rect x={x + 8} y={y + 16} width="24" height="5" rx="2.5" fill={faint} opacity="0.6" />
+          </g>
+        ))}
+      </svg>
+    );
+  }
+  if (kind === 2) {
+    // 通知バッジの山
+    const tiles = [[36, 34], [104, 18], [172, 34], [70, 66], [140, 66], [208, 52]];
+    const badges = ['3', '12', '5', '8', '21', '2'];
+    return (
+      <svg viewBox="0 0 320 118" className="pj-problem-art" role="img" aria-label="予約・連絡・お金の通知が山のように溜まっている様子">
+        {tiles.map(([x, y], i) => (
+          <g key={i}>
+            <rect x={x} y={y} width="56" height="42" rx="9" fill="#fff" stroke={ink} strokeWidth="2" />
+            <rect x={x + 10} y={y + 12} width="36" height="6" rx="3" fill={faint} />
+            <rect x={x + 10} y={y + 24} width="24" height="6" rx="3" fill={faint} opacity="0.6" />
+            <circle cx={x + 56} cy={y} r="11" fill="#c0392b" />
+            <text x={x + 56} y={y + 4} textAnchor="middle" fontSize="11" fontWeight="800" fill="#fff">{badges[i]}</text>
+          </g>
+        ))}
+      </svg>
+    );
+  }
+  // ツールがばらばら：アイコン群が線でつながっていない
+  const tiles = [[30, 24, '予約'], [128, 64, '決済'], [226, 24, '表計算'], [226, 72, 'LINE']];
+  return (
+    <svg viewBox="0 0 320 118" className="pj-problem-art" role="img" aria-label="予約・決済・表計算・LINEのツールがばらばらでつながっていない様子">
+      <path d="M94 44 L128 78 M192 78 L226 48 M94 80 L128 84" stroke={faint} strokeWidth="2" strokeDasharray="4 6" fill="none" />
+      <path d="M112 52 l10 10 M122 52 l-10 10" stroke="#c0392b" strokeWidth="2.5" strokeLinecap="round" />
+      {tiles.map(([x, y, t]) => (
+        <g key={t}>
+          <rect x={x} y={y} width="64" height="34" rx="9" fill="#fff" stroke={ink} strokeWidth="2" />
+          <text x={x + 32} y={y + 22} textAnchor="middle" fontSize="13" fontWeight="700" fill={ink}>{t}</text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 function Seal({ children, size }) {
   return <span className={`fm-seal pj-seal ${size === 'lg' ? 'pj-seal-lg' : ''}`}>{children}</span>;
 }
@@ -181,28 +255,26 @@ function MonitorCampaign({ refCode }) {
               <div className="pj-eyebrow">Monitor</div>
               <h2 className="pj-monitor-h">無料モニター店舗を募集しています<span className="pj-nb">（{MONITOR_CAMPAIGN.slots}店限定）</span></h2>
               <p className="pj-monitor-lead">
-                Finemeは、外見磨きの専門店のリピーターづくりを仕組み化する運営システムです。
                 導入事例をつくるため、実際のお店で使っていただけるモニター店舗を募集しています。
               </p>
             </div>
-            <dl className="pj-monitor-list">
-              <div>
-                <dt>内容</dt>
-                <dd>{plan ? `${plan.label}プラン（通常 月額${plan.price}円）` : `${MONITOR_CAMPAIGN.planLabel}プラン`}を{MONITOR_CAMPAIGN.months}か月間、無料でお使いいただけます。初期設定はこちらでサポートします。</dd>
+            <div className="pj-monitor-price" data-reveal>
+              <div className="pj-monitor-price-from">
+                <span>{plan ? `${plan.label}プラン` : `${MONITOR_CAMPAIGN.planLabel}プラン`}</span>
+                <b>月額¥{plan ? plan.price : '10,000'}</b>
               </div>
-              <div>
-                <dt>お願いしたいこと</dt>
-                <dd>月1回・30分程度のオンラインヒアリングと、導入事例へのご協力をお願いします。店舗名をどこまで公表するかは、事前にご相談して決めます。</dd>
+              <span className="pj-monitor-price-arrow" aria-hidden="true">→</span>
+              <div className="pj-monitor-price-to">
+                <span>{MONITOR_CAMPAIGN.months}か月間</span>
+                <b>¥0</b>
               </div>
-              <div>
-                <dt>終了後</dt>
-                <dd>有料プランへの移行は任意です。モニター期間が終わっても、自動で課金されることはありません。</dd>
-              </div>
-              <div>
-                <dt>応募締切</dt>
-                <dd>{monitorDeadlineLabel()}</dd>
-              </div>
-            </dl>
+              <span className="pj-monitor-deadline">募集は{monitorDeadlineLabel()}まで</span>
+            </div>
+            <ul className="pj-monitor-asks">
+              <li><span className="pj-monitor-ask-icon" aria-hidden="true">話</span>月1回・30分程度のオンラインヒアリング</li>
+              <li><span className="pj-monitor-ask-icon" aria-hidden="true">例</span>導入事例へのご協力（公表範囲は事前にご相談）</li>
+            </ul>
+            <p className="pj-monitor-after">初期設定はこちらでサポートします。有料プランへの移行は任意で、モニター期間が終わっても自動で課金されることはありません。</p>
             <div className="pj-monitor-cta">
               <a className="pj-btn pj-btn-gold pj-btn-lg" href={refCode ? `${MONITOR_CAMPAIGN.applyPath}&ref=${encodeURIComponent(refCode)}` : MONITOR_CAMPAIGN.applyPath}>モニターに応募する</a>
               <span className="pj-monitor-note">2分ほどで終わります。応募のあと、オンラインで30分ほどお話を伺います</span>
@@ -389,6 +461,7 @@ export default async function ProviderJoinPage(props) {
             {PROBLEMS.map((x, i) => (
               <div key={x.h} className="pj-problem" data-reveal style={{ '--d': `${i * 90}ms` }}>
                 <span className="pj-problem-glyph" aria-hidden="true">{x.g}</span>
+                <ProblemArt kind={i} />
                 <h3>{x.h}</h3>
                 <p>{x.p}</p>
               </div>
@@ -612,10 +685,20 @@ export default async function ProviderJoinPage(props) {
               <div key={grp.title} className="pj-fgroup" data-reveal style={{ '--d': `${(gi % 3) * 80}ms` }}>
                 <div className="pj-fgroup-head"><Seal>{grp.g}</Seal><h3>{grp.title}</h3></div>
                 <ul>
-                  {grp.items.map(([t, plan]) => (
+                  {grp.items.slice(0, 3).map(([t, plan]) => (
                     <li key={t}><span>{t}</span><PlanBadge plan={plan} /></li>
                   ))}
                 </ul>
+                {grp.items.length > 3 && (
+                  <details className="pj-fgroup-more">
+                    <summary>すべて見る（あと{grp.items.length - 3}件）</summary>
+                    <ul>
+                      {grp.items.slice(3).map(([t, plan]) => (
+                        <li key={t}><span>{t}</span><PlanBadge plan={plan} /></li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
               </div>
             ))}
           </div>
@@ -793,8 +876,20 @@ export default async function ProviderJoinPage(props) {
           <div className="pj-eyebrow pj-center" data-reveal>Partner</div>
           <h2 className="pj-h2" data-reveal>行きつけのお店に、<br className="pj-br-sp" />紹介するだけ。</h2>
           <p className="pj-sec-lead pj-narrow" data-reveal style={{ marginBottom: 28, textAlign: 'left' }}>
-            外見磨きの専門店のための「Fineme」には、紹介パートナー制度があります。ご自身がFinemeと契約しているかどうかは問いません。お知り合いの店舗様をご紹介いただき、その店舗様がFinemeを契約された場合、初月はそのプラン月額の90%（最大¥9,000）、翌月以降は契約が続く間、1店舗につき毎月¥500を紹介報酬としてお支払いします（翌月末までにお支払い）。
+            外見磨きの専門店のための「Fineme」には、紹介パートナー制度があります。ご自身がFinemeと契約しているかどうかは問いません。
           </p>
+          <div className="pj-partner-cards" data-reveal>
+            <div className="pj-partner-card">
+              <span className="pj-partner-card-label">初月</span>
+              <b className="pj-partner-card-num">最大¥9,000</b>
+              <span className="pj-partner-card-note">紹介したお店のプラン月額の90%</span>
+            </div>
+            <div className="pj-partner-card">
+              <span className="pj-partner-card-label">翌月以降</span>
+              <b className="pj-partner-card-num">毎月¥500<span className="pj-partner-card-unit">×店舗数</span></b>
+              <span className="pj-partner-card-note">契約が続く間、翌月末までにお支払い</span>
+            </div>
+          </div>
           <a className="pj-btn pj-btn-ghost pj-btn-lg pj-partner-btn" href="/sales-partner" data-reveal>紹介パートナーの詳細を見る</a>
         </div>
       </section>
