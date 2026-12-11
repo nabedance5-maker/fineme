@@ -6778,7 +6778,7 @@ export default function ProviderDashboardPage() {
             <label>枚数<input type="number" min="1" max="99" data-g="sessions" value="${g.sessions || 1}" ${g.unlimited ? 'disabled' : ''}></label>
             <label><input type="checkbox" data-g="unlimited" ${g.unlimited ? 'checked' : ''}>使い放題</label>
             <select data-g="timing"><option value="join" ${g.timing !== 'monthly' ? 'selected' : ''}>入会した時に</option><option value="monthly" ${g.timing === 'monthly' ? 'selected' : ''}>毎月</option></select>
-            <label data-g-daywrap style="display:${g.timing === 'monthly' ? '' : 'none'}"><select data-g="day">${Array.from({ length: 28 }, (_, i) => i + 1).map(d => `<option value="${d}" ${Number(g.day || 1) === d ? 'selected' : ''}>${d}日</option>`).join('')}</select>に</label>
+            <label data-g-daywrap style="display:${g.timing === 'monthly' ? '' : 'none'}"><select data-g="day">${Array.from({ length: 31 }, (_, i) => i + 1).map(d => `<option value="${d}" ${Number(g.day || 1) === d ? 'selected' : ''}>${d}日</option>`).join('')}</select>に</label>
             <label>有効<input type="number" min="1" max="730" data-g="valid_days" value="${g.valid_days || ''}" placeholder="${g.timing === 'monthly' ? '31' : '30'}">日</label>
             <button type="button" class="btn btn-ghost" data-pl-grant-del>外す</button>
           </div>`;
@@ -6804,7 +6804,7 @@ export default function ProviderDashboardPage() {
             ${(R.discounts || []).length ? `<div class="pl-checks">${R.discounts.map(d => `<label><input type="checkbox" data-pl-disc value="${d.id}" ${p.discount_ids == null || p.discount_ids.includes(d.id) ? 'checked' : ''}>${esc(d.name)}${d.code ? `（コード ${esc(d.code)}）` : ''}</label>`).join('')}</div><p class="pl-note">チェックした割引だけ、このプランで使えます。</p>` : '<p class="pl-note">割引・クーポンはまだありません（下の「割引・クーポン」で登録します）。</p>'}
           </section>
           <section class="pl-sec"><h4>付けるチケット</h4>
-            <p class="pl-note">入会した時（入会日が先の方は入会日に）や毎月決めた日に、このプランの方へチケットを自動で付けます。入会日と毎月の日が重なる時は、同じチケットを二重に付けません（例：ストレッチチケットを毎月4枚）。予約はこのチケットを使って行うので、何回予約できるかは付ける枚数で決まります。使い放題にもできます。</p>
+            <p class="pl-note">入会した時（入会日が先の方は入会日に）や毎月決めた日に、このプランの方へチケットを自動で付けます。29〜31日を選んだ場合、その日が無い月（2月など）は月末に付けます。入会日と毎月の日が重なる時は、同じチケットを二重に付けません（例：ストレッチチケットを毎月4枚）。予約はこのチケットを使って行うので、何回予約できるかは付ける枚数で決まります。使い放題にもできます。</p>
             <div data-pl-grants>${(p.ticket_grants || []).filter(g => g.ticket_id).map(grantRow).join('')}</div>
             ${(R.tickets || []).length ? '<button type="button" class="btn btn-ghost" data-pl-grant-add>＋ チケットを付ける</button>' : '<p class="pl-note">チケットがまだありません（「チケット・回数券」タブで作れます）。</p>'}
           </section>
@@ -6996,7 +6996,7 @@ export default function ProviderDashboardPage() {
       document.getElementById('mbr-cf-add')?.addEventListener('click', () => { cfList.push({ type: 'text', label: '', options: [], required: false }); renderFormFields(); });
 
       // ── 月会費の請求（でお指摘・でお要望 2026-10-27）：「◯月分を、前の月／その月／次の月の◯日に請求」・入会した月の扱い・退会の締め日 ──
-      const dayOpts = cur => Array.from({ length: 28 }, (_, i) => i + 1).map(d => `<option value="${d}"${Number(cur) === d ? ' selected' : ''}>${d}日</option>`).join('');
+      const dayOpts = cur => Array.from({ length: 31 }, (_, i) => i + 1).map(d => `<option value="${d}"${Number(cur) === d ? ' selected' : ''}>${d}日</option>`).join('');
       let billingState = null;
       function billingFormValues() {
         const box = document.getElementById('mbr-set-billing');
@@ -7052,7 +7052,7 @@ export default function ProviderDashboardPage() {
           const ym = ex.slice(0, 7);
           const [y, m] = ym.split('-').map(Number);
           const nextYm = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}`;
-          const reqIn = c.billing_mode === 'fixed_day' ? `${nextYm}-${String(Math.max(1, c.cancel_cutoff_day)).padStart(2, '0')}` : null;
+          const reqIn = c.billing_mode === 'fixed_day' ? `${nextYm}-${String(Math.min(Math.max(1, c.cancel_cutoff_day), new Date(Date.UTC(Number(nextYm.slice(0, 4)), Number(nextYm.slice(5, 7)), 0)).getUTCDate())).padStart(2, '0')}` : null;
           const cp = reqIn ? membershipCancelPlan(c, { requestDate: reqIn, startDate: ex }) : null;
           const cs = reqIn ? membershipChangeStartPlan(c, { requestDate: reqIn, startDate: ex }) : null;
           const cs2 = reqIn ? membershipChangeStartPlan(c, { requestDate: addDaysMembership(reqIn, 1), startDate: ex }) : null;
@@ -11401,7 +11401,7 @@ export default function ProviderDashboardPage() {
           <div style="padding:10px 14px;border:1px solid #e5e7eb;border-radius:10px;margin-bottom:6px;${d.active ? '' : 'opacity:.5'}" data-pkg-row="${d.id}">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
               <div style="flex:1;min-width:0">
-                <strong style="font-size:13px">${esc(d.name)}</strong>
+                <strong style="font-size:13px">${esc(d.name)}</strong>${d.members_only ? '<span style="font-size:11px;font-weight:700;color:#92400e;background:#fffbeb;border:1px solid #f59e0b;border-radius:99px;padding:2px 8px;margin-left:8px">プラン契約者限定</span>' : ''}
                 <span class="muted" style="font-size:12px;margin-left:8px">${typeLabel}${d.price ? ` ／ ¥${Number(d.price).toLocaleString()}` : ''}${d.expires_on ? ` ／ ${d.expires_on}まで有効` : d.validity_days ? ` ／ 有効期限${d.validity_days}日` : ' ／ 無期限'}</span>
               </div>
               <button class="btn btn-ghost" style="font-size:11px;padding:6px 12px" data-pkg-edit="${d.id}">編集</button>
@@ -11416,6 +11416,7 @@ export default function ProviderDashboardPage() {
               <label>有効期限<select data-f="mode"><option value="none" ${mode === 'none' ? 'selected' : ''}>無期限</option><option value="days" ${mode === 'days' ? 'selected' : ''}>購入から◯日</option><option value="date" ${mode === 'date' ? 'selected' : ''}>日付を指定</option></select></label>
               <label data-f-wrap="days" ${mode === 'days' ? '' : 'hidden'}>日数<input data-f="validity_days" type="number" min="1" value="${d.validity_days || ''}"></label>
               <label data-f-wrap="date" ${mode === 'date' ? '' : 'hidden'}>この日まで<input data-f="expires_on" type="date" value="${d.expires_on || ''}"></label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700"><input type="checkbox" data-f="members_only" ${d.members_only ? 'checked' : ''} style="width:auto">月額プラン契約者限定にする（契約していないお客様には表示されず、購入もできません）</label>
               <p>変更は、これから購入・記録する回数券に使われます。すでにお客様が持っている分は変わりません（お客様の詳細から個別に直せます）。</p>
               <div style="display:flex;gap:8px"><button type="button" class="btn" data-pkg-save="${d.id}">保存する</button><button type="button" class="btn btn-ghost" data-pkg-cancel="${d.id}">閉じる</button></div>
             </div>
@@ -11445,6 +11446,7 @@ export default function ProviderDashboardPage() {
               total_sessions: type === 'fixed_count' ? Number(q('total_sessions').value) : null,
               price: q('price').value === '' ? null : q('price').value,
               validity_days: mode === 'days' ? q('validity_days').value : null, expires_on: mode === 'date' ? q('expires_on').value : null,
+              members_only: q('members_only')?.checked || false,
             }),
           });
           b.disabled = false;
@@ -11609,6 +11611,7 @@ export default function ProviderDashboardPage() {
               name, package_type, total_sessions: sessions || null,
               ticket_id: document.getElementById('pkg-ticket')?.value || null,
               price: price || null, validity_days: validity || null, expires_on: expiresOn || null,
+              members_only: document.getElementById('pkg-members-only')?.checked || false,
             }),
           });
           createBtn.disabled = false;
@@ -20850,6 +20853,10 @@ export default function ProviderDashboardPage() {
                 <label>この日まで有効</label>
                 <input id="pkg-expires-on" type="date" />
               </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 700 }}>
+                <input id="pkg-members-only" type="checkbox" />
+                月額プラン契約者限定（契約していないお客様には表示されません）
+              </label>
               <button className="btn" id="pkg-create-btn" type="button">作成する</button>
             </div>
             <div id="pkg-def-list"></div>

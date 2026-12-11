@@ -16,7 +16,9 @@ export async function POST(request) {
   // （2026-12-11 店舗指摘：専用の /api/provider/line-callback は未登録で、認可画面で
   //  Invalid redirect_uri になり「正常に処理できませんでした」で連携できなかった。
   //  マイページ連携で起きたのと同じ問題。state.provider_id で分岐する）
-  return Response.json({ url: lineAuthorizeUrl({ redirectUri: 'https://fineme.me/api/auth/line-callback', state }) });
+  // bot_prompt：通知（push）は公式アカウントの友だちにしか届かないため、同意画面で友だち追加も促す
+  // （マイページ・スタッフ連携では付けていたが、店舗連携だけ漏れていた。2026-12-12点検）
+  return Response.json({ url: lineAuthorizeUrl({ redirectUri: 'https://fineme.me/api/auth/line-callback', state, botPrompt: true }) });
 }
 
 // 古い画面からの GET ?provider_id= はもう受け付けない

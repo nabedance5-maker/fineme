@@ -25,6 +25,8 @@ async function __PATCH(request, { params }) {
   const body = await request.json().catch(() => ({}));
   const update = {};
   if (typeof body.active === 'boolean') update.active = body.active;
+  // プラン契約者限定（2026-12-12 店舗指摘）
+  if (typeof body.members_only === 'boolean') update.members_only = body.members_only;
   if (typeof body.name === 'string' && body.name.trim()) update.name = body.name.trim();
   if (body.price !== undefined) update.price = Number.isFinite(parseInt(body.price, 10)) ? parseInt(body.price, 10) : null;
   if (body.validity_days !== undefined) update.validity_days = Number.isFinite(parseInt(body.validity_days, 10)) ? parseInt(body.validity_days, 10) : null;
@@ -61,7 +63,21 @@ async function __PATCH(request, { params }) {
     .select()
     .single();
 
-  if (error) return Response.json({ error: error.message }, { status: 500 });
+  if (error) {
+    // members_only カラム未適用のDBでは、その項目だけ外して保存し直す
+    // （限定にしようとした時だけ、準備中であることを伝える）
+    if ('members_only' in update && (error.code === '42703' || error.code === 'PGRST204')) {
+      if (update.members_only) {
+        return Response.json({ error: '「プラン契約者限定」の設定はまだ準備中です。運営にお問い合わせください' }, { status: 503 });
+      }
+      delete update.members_only;
+      if (!Object.keys(update).length) return Response.json({ ok: true });
+      const retry = await supabase.from('service_packages').update(update).eq('id', params.id).eq('provider_id', provider.id).select().single();
+      if (retry.error) return Response.json({ error: retry.error.message }, { status: 500 });
+      return Response.json(retry.data);
+    }
+    return Response.json({ error: error.message }, { status: 500 });
+  }
   return Response.json(data);
 }
 

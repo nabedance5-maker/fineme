@@ -31,13 +31,26 @@ export async function GET(request) {
   // 署名の無い state を受け付けていたため、他人のアカウントにLINEを結びつけられた）
   const stateData = verifyState(stateParam);
   if (!stateData) return Response.redirect(`${BASE_URL}/login?line_error=invalid_state`);
-  if (stateData.expired) return Response.redirect(`${BASE_URL}/login?line_error=state_expired`);
+  if (stateData.expired) {
+    const back = stateData.provider_id ? `${BASE_URL}/provider/dashboard`
+      : stateData.link_user_id ? `${BASE_URL}/mypage/profile`
+      : stateData.link_staff_token ? `${BASE_URL}/staff-shift/${encodeURIComponent(stateData.link_staff_token)}`
+      : null;
+    return Response.redirect(back ? `${back}?line_error=state_expired` : `${BASE_URL}/login?line_error=state_expired`);
+  }
+  // 連携モード（店舗・マイページ・スタッフ）の失敗は、ログイン画面ではなく元の画面へ戻す
+  // （2026-12-12点検：途中で失敗すると /login に飛び、連携が終わったのか分からなかった）
+  const linkBack = stateData.provider_id ? `${BASE_URL}/provider/dashboard`
+    : stateData.link_user_id ? `${BASE_URL}/mypage/profile`
+    : stateData.link_staff_token ? `${BASE_URL}/staff-shift/${encodeURIComponent(stateData.link_staff_token)}`
+    : null;
+  const failBack = code2 => Response.redirect(linkBack ? `${linkBack}?line_error=${code2}` : `${BASE_URL}/login?line_error=${code2}`);
   const rawNext = typeof stateData.next === 'string' ? stateData.next : '';
   const next = rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.startsWith('/\\') ? rawNext : '';
   const channelId = process.env.LINE_LOGIN_CHANNEL_ID;
   const channelSecret = process.env.LINE_LOGIN_CHANNEL_SECRET;
   if (!channelId || !channelSecret) {
-    return Response.redirect(`${BASE_URL}/login?line_error=server_config`);
+    return failBack('server_config');
   }
 
   // code → LINE access token 交換
@@ -59,7 +72,7 @@ export async function GET(request) {
     lineAccessToken = tokenData.access_token;
     if (!lineAccessToken) throw new Error('no_token');
   } catch {
-    return Response.redirect(`${BASE_URL}/login?line_error=token_exchange_failed`);
+    return failBack('token_exchange_failed');
   }
 
   // LINE プロフィールから userId・displayName 取得
@@ -74,7 +87,7 @@ export async function GET(request) {
     lineDisplayName = p.displayName || '';
     if (!lineUserId) throw new Error('no_user_id');
   } catch {
-    return Response.redirect(`${BASE_URL}/login?line_error=profile_fetch_failed`);
+    return failBack('profile_fetch_failed');
   }
 
   // ── 連携モード ──

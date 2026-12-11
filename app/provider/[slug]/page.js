@@ -1618,7 +1618,9 @@ function PackagesTab({ provider, mode = 'packages' }) {
   }, [provider?.slug]);
   useEffect(() => {
     if (!provider?.slug) return;
-    fetch(`/api/providers/${provider.slug}/packages`)
+    // プラン契約者限定の回数券は契約中のお客様にだけ返すため、ログイン中は印を付けて聞く
+    const _tk = getToken();
+    fetch(`/api/providers/${provider.slug}/packages`, _tk ? { headers: { Authorization: `Bearer ${_tk}` } } : undefined)
       .then(r => r.ok ? r.json() : [])
       .then(list => {
         setPackages(list);
@@ -1724,7 +1726,7 @@ function PackagesTab({ provider, mode = 'packages' }) {
         <div key={pkg.id} id={`pkg-${pkg.id}`} style={{ border: pkg.id === highlightId ? '2px solid var(--pv-text)' : '1px solid color-mix(in srgb, var(--pv-text) 15%, transparent)', borderRadius: '16px', padding: '18px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
           {pkg.id === highlightId && <span style={{ flexBasis: '100%', fontSize: 'calc(12px * var(--pv-fs))', fontWeight: 800 }}>前回お使いの回数券です</span>}
           <div>
-            <p style={{ fontSize: 'calc(15px * var(--pv-fs))', fontWeight: '800', color: 'var(--pv-text)', margin: '0 0 4px' }}>{pkg.name}</p>
+            <p style={{ fontSize: 'calc(15px * var(--pv-fs))', fontWeight: '800', color: 'var(--pv-text)', margin: '0 0 4px' }}>{pkg.name}{pkg.members_only && <span style={{ fontSize: 'calc(11px * var(--pv-fs))', fontWeight: 700, marginLeft: '8px', padding: '2px 8px', borderRadius: '99px', border: '1px solid color-mix(in srgb, var(--pv-text) 35%, transparent)' }}>プラン契約者限定</span>}</p>
             <p style={{ fontSize: 'calc(12.5px * var(--pv-fs))', color: 'color-mix(in srgb, var(--pv-text) 65%, transparent)', margin: 0 }}>
               {pkg.package_type === 'unlimited' ? '通い放題' : `${pkg.total_sessions}回分`}
               {pkg.package_type === 'combo' && pkg.combo_ticket_sessions ? `＋チケット${pkg.combo_ticket_sessions}回` : ''}

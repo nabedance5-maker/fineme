@@ -255,7 +255,11 @@ export default function MypageProfilePage() {
             setLineMsg('LINEアカウントを連携しました。リマインドが届くようになります。');
             window.history.replaceState({}, '', '/mypage/profile');
           } else if (params.get('line_error')) {
-            setLineMsg(`LINE連携でエラーが発生しました（${params.get('line_error')}）`);
+            setLineMsg({
+              cancelled: 'LINE連携がキャンセルされました。続ける場合は、もう一度「LINEで連携する」を押してください。',
+              state_expired: '連携の受付時間（30分）が過ぎました。もう一度「LINEで連携する」を押してください。',
+              retry: 'もう一度「LINEで連携する」を押してください。',
+            }[params.get('line_error')] || 'LINE連携がうまくいきませんでした。時間をおいて、もう一度お試しください。');
             window.history.replaceState({}, '', '/mypage/profile');
           }
           return;
