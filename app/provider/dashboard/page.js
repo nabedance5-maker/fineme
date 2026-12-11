@@ -19,6 +19,7 @@ import PageDesignSettings from './PageDesignSettings';
 import Onboarding from './Onboarding';
 import ContractGate from './ContractGate';
 import DataImport from './DataImport';
+import UrlImport from './UrlImport';
 import SetupWizard from './SetupWizard';
 import LineSetupSteps from './LineSetupSteps';
 import CoachMarks, { PLAY_TOUR_EVENT } from './CoachMarks';
@@ -21723,6 +21724,14 @@ export default function ProviderDashboardPage() {
                 </div>
                 <button type="button" className="btn" id="rp-export-btn">CSVで保存</button>
               </div>
+            </div>
+            {/* URLからの下書き（2026-12-11 第3段）：公式サイト・掲載ページから店舗情報・営業時間・メニューを読み取り、確認して反映 */}
+            <div className="card stack" style={{ padding: '24px', gap: '12px' }}>
+              <div>
+                <h3 style={{ margin: '0 0 6px', fontSize: '15px' }}>お店のURLから下書きを作る</h3>
+                <p style={{ fontSize: '12.5px', margin: 0, lineHeight: 1.7, color: '#1a1410' }}>公式サイトや掲載ページのURLを貼ると、住所・営業時間・メニューなどを読み取って下書きを作ります。確認してチェックした項目だけが反映されます。</p>
+              </div>
+              <UrlImport />
             </div>
             {/* 他のサービスからの乗り換え（2026-10-30）：前のサービスのCSVをそのまま取り込む。列の割り振りはAI */}
             <div className="card stack" style={{ padding: '24px', gap: '12px' }}>
