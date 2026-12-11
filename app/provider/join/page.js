@@ -237,6 +237,71 @@ function MonitorBanner() {
   );
 }
 
+// 「器」の比喩（2026-12-11ユーザー発案）：新規を注いでも穴から漏れる器と、穴を塞いで溜まる器の対比
+function VesselFigure() {
+  const bucket = (x) => `M${x} 96 L${x + 180} 96 L${x + 156} 252 Q${x + 154} 262 ${x + 144} 262 L${x + 36} 262 Q${x + 26} 262 ${x + 24} 252 Z`;
+  const holes = [[38, 196], [64, 232], [118, 240], [146, 204]];
+  return (
+    <figure className="pj-vessel" data-reveal>
+      <figcaption className="pj-vessel-cap">
+        新規を頑張って集めても、受ける器が穴だらけだったら。<br className="pj-br-pc" />
+        お金を払って集客している意味が、なくなってしまいます。
+      </figcaption>
+      <svg viewBox="0 0 680 330" role="img" aria-label="穴だらけの器に新規のお客様を注いでも漏れて溜まらない様子と、穴を塞ぐと溜まっていく様子の図">
+        <defs>
+          <clipPath id="pj-vessel-clip-l"><path d={bucket(56)} /></clipPath>
+          <clipPath id="pj-vessel-clip-r"><path d={bucket(444)} /></clipPath>
+          <linearGradient id="pj-vessel-water" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#e8cf7e" stopOpacity="0.95" />
+            <stop offset="100%" stopColor="#c9a84c" stopOpacity="0.55" />
+          </linearGradient>
+        </defs>
+
+        {/* 左：穴だらけの器 */}
+        <g>
+          <line className="pj-vessel-stream" x1="146" y1="18" x2="146" y2="196" />
+          <text className="pj-vessel-stream-label" x="146" y="12" textAnchor="middle">新規のお客様</text>
+          <g clipPath="url(#pj-vessel-clip-l)">
+            <rect className="pj-vessel-water-low" x="56" y="196" width="180" height="70" fill="url(#pj-vessel-water)" />
+          </g>
+          <path className="pj-vessel-body" d={bucket(56)} />
+          <line className="pj-vessel-rim" x1="48" y1="96" x2="244" y2="96" />
+          {holes.map(([dx, y], i) => (
+            <g key={i}>
+              <circle className="pj-vessel-hole" cx={56 + dx} cy={y} r="7" />
+              <circle className="pj-vessel-drip" cx={56 + dx} cy={y + 12} r="3.5" style={{ '--i': i }} />
+              <circle className="pj-vessel-drip pj-vessel-drip-2" cx={56 + dx} cy={y + 12} r="2.6" style={{ '--i': i }} />
+            </g>
+          ))}
+          <ellipse className="pj-vessel-puddle" cx="146" cy="302" rx="86" ry="7" />
+          <text className="pj-vessel-label" x="146" y="326" textAnchor="middle">穴だらけの器</text>
+        </g>
+
+        <path className="pj-vessel-arrow" d="M292 176 H380 M362 158 L382 176 L362 194" fill="none" />
+        <text className="pj-vessel-arrow-label" x="336" y="146" textAnchor="middle">穴を塞ぐ</text>
+
+        {/* 右：穴を塞いだ器 */}
+        <g>
+          <line className="pj-vessel-stream" x1="534" y1="18" x2="534" y2="120" />
+          <text className="pj-vessel-stream-label" x="534" y="12" textAnchor="middle">新規のお客様</text>
+          <g clipPath="url(#pj-vessel-clip-r)">
+            <rect className="pj-vessel-fill" x="444" y="118" width="180" height="148" fill="url(#pj-vessel-water)" />
+          </g>
+          <path className="pj-vessel-body" d={bucket(444)} />
+          <line className="pj-vessel-rim" x1="436" y1="96" x2="632" y2="96" />
+          {holes.map(([dx, y], i) => (
+            <g key={i}>
+              <circle className="pj-vessel-patch" cx={444 + dx} cy={y} r="9" />
+              <path className="pj-vessel-check" d={`M${444 + dx - 4} ${y} l3 3 l5 -6`} fill="none" />
+            </g>
+          ))}
+          <text className="pj-vessel-label" x="534" y="326" textAnchor="middle">常連として溜まっていく</text>
+        </g>
+      </svg>
+    </figure>
+  );
+}
+
 function PlanBadge({ plan }) {
   return <span className={`pj-plan-chip pj-plan-chip-${plan.toLowerCase()}`}>{plan === 'A' ? '全プラン' : `${plan}〜`}</span>;
 }
@@ -256,6 +321,13 @@ export default async function ProviderJoinPage(props) {
 
       {/* ① ヘッドライン */}
       <section className="pj-hero">
+        <div className="pj-hero-photo" aria-hidden="true">
+          <img src={photo('1622286342621-4bd786c2447c', 700)} alt="" />
+          <img src={photo('1517836357463-d25dfeac3438', 700)} alt="" />
+          <img src={photo('1503951914875-452162b0f3f1', 700)} alt="" />
+          <img src={photo('1604654894610-df63bc536371', 700)} alt="" />
+        </div>
+        <div className="pj-hero-shade" aria-hidden="true" />
         <MonitorBanner />
         <div className="pj-hero-glow" aria-hidden="true" />
         <div className="pj-container pj-hero-grid">
@@ -269,8 +341,7 @@ export default async function ProviderJoinPage(props) {
               <em className="pj-gold"><span className="pj-nb">売上が伸びない。</span></em>
             </h1>
             <p className="pj-lead pj-rise" style={{ '--d': '240ms' }}>
-              理由は、新規の先にあるかもしれません。一度来てくださった方が2回目に来てくださったか、最近来なくなった方が誰かは、記録がなければ見えなくなります。{''}
-              Finemeは、外見磨きの専門店のリピーターづくりを仕組み化する運営システムです。予約、チケットと会員プラン、お会計、カルテ、声かけ、スタッフの管理まで、ばらばらだった道具をひとつにまとめ、AI専属コンサルが『いま誰に、何をするか』を教えてくれます。
+              理由は、新規の先にあるかもしれません。一度来てくださった方のその後は、記録がなければ見えなくなります。
             </p>
             <div className="pj-cta-row pj-rise" style={{ '--d': '360ms' }}>
               <div className="pj-cta-main">
@@ -340,6 +411,7 @@ export default async function ProviderJoinPage(props) {
               </div>
             ))}
           </div>
+          <VesselFigure />
           <div className="pj-leak" data-reveal>
             <div className="pj-leak-text">
               <b>例えば、月に2人の常連が静かに離れると。</b>
