@@ -7,7 +7,7 @@
 //  どこにも入らない列は、お客様のメモに「見出し：値」で残す（チェックを外せば残さない）。取り込みは、お客様→回数券→予約…の順に続けて行う。
 import { useState } from 'react';
 import { freshAccessToken } from '@/lib/browser-auth';
-import { IMPORT_TYPES, IMPORT_CHUNK, MAX_IMPORT_ROWS, IMPORT_ORDER, EXTRA_TARGETS, MAX_IMPORT_PARTS, decodeCsvBytes, parseCsv, missingRequired, pick, rowMatches, looksLikeDataRow } from '@/lib/import-schema';
+import { IMPORT_TYPES, IMPORT_CHUNK, MAX_IMPORT_ROWS, IMPORT_ORDER, EXTRA_TARGETS, MAX_IMPORT_PARTS, decodeCsvBytes, parseCsv, missingRequired, convertRow, rowMatches, looksLikeDataRow } from '@/lib/import-schema';
 
 const CSS = `
 .dim { display: grid; gap: 14px; }
@@ -35,9 +35,40 @@ const CSS = `
 .dim-extras { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 12.5px; }
 .dim-extras label { display: inline-flex; gap: 6px; align-items: center; }
 .dim-err { max-height: 160px; overflow: auto; margin: 0; padding-left: 18px; font-size: 12px; color: #92400e; }
+.dim-prev td.changed { background: #fffbeb; }
+.dim-prev td.dropped { background: #fef2f2; color: #991b1b; font-weight: 700; }
+.dim-prev td small { display: block; font-size: 10.5px; font-weight: 400; color: rgba(26,20,16,.55); }
+.dim-prev td.dropped small { color: rgba(153,27,27,.75); }
+.dim-drop-summary { margin: 0; padding: 8px 12px; border-radius: 10px; background: #fff7ed; border: 1px solid #fdba74; color: #7c2d12; font-size: 12.5px; line-height: 1.8; }
 `;
 
 const ORDER = ['customers', 'tickets', 'memberships', 'reservations', 'services', 'staff', 'shifts', 'attendance'];
+
+// プレビューは変換後の姿で見せる（commitと同じ convertRow）。生値と違うセルは薄く色付けし、
+// 読めずに入らないセルは警告色＋「入らない」＋元の値を小さく併記する
+const SCAN_LIMIT = 2000; // 欠落スキャンは先頭2,000行まで（20,000行全部だと画面が重くなるため。その旨を表示する）
+function displayValue(field, v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (field === 'gender') return { male: '男性', female: '女性', other: 'その他' }[v] || v;
+  if (field === 'status') return { booked: '予約', visited: '来店済み', cancelled: 'キャンセル（取り込まない）' }[v] || v;
+  if (typeof v === 'object') return [v.date, v.time].filter(Boolean).join(' '); // 日時の列
+  return String(v);
+}
+// 対象行を変換スキャンして、項目ごとの「入らない行」と「値がある行」を数える
+function scanDropped(type, mapping, target) {
+  const sample = target.slice(0, SCAN_LIMIT);
+  const per = {}; // field → { dropped, filled }
+  for (const [row] of sample) {
+    const conv = convertRow(type, row, mapping);
+    for (const [field, raw] of Object.entries(conv.raw)) {
+      if (!raw) continue;
+      per[field] = per[field] || { dropped: 0, filled: 0 };
+      per[field].filled++;
+    }
+    for (const d of conv.dropped) { per[d.field] = per[d.field] || { dropped: 0, filled: 0 }; per[d.field].dropped++; }
+  }
+  return { per, sampled: target.length > SCAN_LIMIT, sampleCount: sample.length };
+}
 
 async function authH() {
   const t = await freshAccessToken();
@@ -124,7 +155,7 @@ export default function DataImport() {
     for (const [n, { p, i: partIdx }] of order.entries()) {
       const target = rowsOf(p);
       const ex = partIdx === extraTargetIdx ? extras.filter(i => keepExtras[i]).map(i => ({ i, label: effHeaders[i] || `${i + 1}列目` })) : [];
-      const total = { type: p.type, rows: target.length, created: 0, updated: 0, skipped: 0, customers_created: 0, staff_created: 0, merged_by_email: 0, merged_by_phone: 0, merged_by_name: 0, merged_by_name_only: 0, created_name_only: 0, created_name_conflict: 0, created_ambiguous: 0, range_price_lower: 0, errors: [] };
+      const total = { type: p.type, rows: target.length, created: 0, updated: 0, skipped: 0, customers_created: 0, staff_created: 0, merged_by_email: 0, merged_by_phone: 0, merged_by_name: 0, merged_by_name_only: 0, created_name_only: 0, created_name_conflict: 0, created_ambiguous: 0, range_price_lower: 0, dropped: {}, errors: [] };
       for (let k = 0; k < target.length; k += IMPORT_CHUNK) {
         const chunk = target.slice(k, k + IMPORT_CHUNK);
         setProgress({ part: n, ratio: k / Math.max(1, target.length) });
@@ -138,6 +169,7 @@ export default function DataImport() {
           return;
         }
         ['created', 'updated', 'skipped', 'customers_created', 'staff_created', 'merged_by_email', 'merged_by_phone', 'merged_by_name', 'merged_by_name_only', 'created_name_only', 'created_name_conflict', 'created_ambiguous', 'range_price_lower'].forEach(key => { total[key] += d[key] || 0; });
+        Object.entries(d.dropped || {}).forEach(([field, n]) => { total.dropped[field] = (total.dropped[field] || 0) + n; });
         total.errors.push(...(d.errors || []));
       }
       out.push(total);
@@ -220,14 +252,42 @@ export default function DataImport() {
                   ))}
                 </div>
                 {missing.length > 0 && <p className="dim-warn">次の項目の列を選んでください：{missing.join('、')}</p>}
-                {used.length > 0 && target.length > 0 && (
-                  <div className="dim-prev">
-                    <table>
-                      <thead><tr>{used.map(([k]) => <th key={k}>{def.fields.find(f => f[0] === k)?.[1]}</th>)}</tr></thead>
-                      <tbody>{target.slice(0, 4).map(([r], i) => { const v = pick(r, p.mapping); return <tr key={i}>{used.map(([k]) => <td key={k}>{v[k]}</td>)}</tr>; })}</tbody>
-                    </table>
-                  </div>
-                )}
+                {used.length > 0 && target.length > 0 && (() => {
+                  const scan = scanDropped(p.type, p.mapping, target);
+                  const dropEntries = def.fields.filter(([k]) => scan.per[k]?.dropped > 0);
+                  const suspect = dropEntries.filter(([k]) => scan.per[k].dropped >= 2 && scan.per[k].dropped * 2 >= scan.per[k].filled);
+                  return (
+                    <>
+                      <p className="dim-note">下の表は、取り込んだ後の姿です。薄い黄色のセルは元の書き方を整えて入れます。赤いセルは読めないため、その項目は入りません（日付・料金など必須の項目が赤い行は、行ごと入れられません）。</p>
+                      <div className="dim-prev">
+                        <table>
+                          <thead><tr>{used.map(([k]) => <th key={k}>{def.fields.find(f => f[0] === k)?.[1]}</th>)}</tr></thead>
+                          <tbody>{target.slice(0, 4).map(([r], i) => {
+                            const conv = convertRow(p.type, r, p.mapping);
+                            return (
+                              <tr key={i}>{used.map(([k]) => {
+                                const raw = conv.raw[k] || '';
+                                const drop = conv.dropped.find(d => d.field === k);
+                                const note = conv.notes.find(n => n.field === k);
+                                if (drop) return <td key={k} className="dropped" title={drop.reason}>入らない<small>元の値：{raw}（{drop.reason}）</small></td>;
+                                if (note?.kind === 'blank') return <td key={k} className="changed" title={note.reason}>入れない<small>元の値：{raw}（{note.reason}）</small></td>;
+                                const shown = displayValue(k, conv.values[k]);
+                                const changed = shown !== raw;
+                                return <td key={k} className={changed ? 'changed' : ''} title={changed ? `元の値：${raw}${note ? `（${note.reason}）` : ''}` : undefined}>{shown}</td>;
+                              })}</tr>
+                            );
+                          })}</tbody>
+                        </table>
+                      </div>
+                      {dropEntries.length > 0 && (
+                        <p className="dim-drop-summary">
+                          このまま取り込むと入らない項目があります{scan.sampled ? `（先頭${scan.sampleCount.toLocaleString()}行で確認）` : ''}：{dropEntries.map(([k, label]) => `${label}が入らない行 ${scan.per[k].dropped.toLocaleString()}件`).join('／')}。その項目だけ空欄で取り込まれます（日付・料金など必須の項目が読めない行は、行ごと入れられません）。
+                          {suspect.map(([k, label]) => <span key={k}><br />{label}の半分以上（{scan.per[k].dropped.toLocaleString()}/{scan.per[k].filled.toLocaleString()}件）が読めません。列の割り振りが合っているか確かめてください。</span>)}
+                        </p>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             );
           })}
@@ -288,6 +348,7 @@ export default function DataImport() {
               {r.created_name_conflict > 0 && <><br />同姓同名の既存のお客様がいましたが、電話・メールが違うため、別のお客様として新しく作った {r.created_name_conflict.toLocaleString()}件</>}
               {r.created_ambiguous > 0 && <><br />同姓同名のお客様が複数いる（または電話とメールが別のお客様を指す）ため、統合せず新しく作った {r.created_ambiguous.toLocaleString()}件</>}
               {r.range_price_lower > 0 && <><br />料金が「5,000〜8,000」のような範囲表記だった {r.range_price_lower.toLocaleString()}件は、下限の金額で入れました</>}
+              {(() => { const entries = IMPORT_TYPES[r.type].fields.filter(([k]) => r.dropped?.[k] > 0); return entries.length > 0 && <><br />項目が欠けた行：{entries.map(([k, label]) => `${label} ${r.dropped[k].toLocaleString()}件`).join('・')}（値が読めなかったため、その項目だけ空欄で取り込みました）</>; })()}
               {r.errors.length > 0 && <><br />入れられなかった行：<ul className="dim-err">{r.errors.map((e, j) => <li key={j}>{e}</li>)}</ul></>}
             </div>
           ))}

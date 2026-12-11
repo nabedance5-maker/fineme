@@ -13,7 +13,7 @@ import { memberAuth } from '@/lib/provider-members';
 import { withAudit } from '@/lib/activity-log';
 import { planAllows } from '@/lib/feature-flags';
 import { ensureManualLinked } from '@/lib/customer-accounts';
-import { IMPORT_TYPES, IMPORT_CHUNK, MAX_EXTRA_COLUMNS, EXTRA_TARGETS, missingRequired, pick, extraLines, normDate, normTime, normDateTime, normPhone, normEmail, normInt, normIntDetail, normDuration, normGender, splitName, resolveName, normStatus, createCustomerIndex } from '@/lib/import-schema';
+import { IMPORT_TYPES, IMPORT_CHUNK, MAX_EXTRA_COLUMNS, EXTRA_TARGETS, missingRequired, extraLines, convertRow, createCustomerIndex } from '@/lib/import-schema';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 const BY = 'CSVの取り込み';
@@ -50,15 +50,16 @@ function countMatch(counts, result) {
   if (key) counts[key] = (counts[key] || 0) + 1;
 }
 
+// c は convertRow で変換済みの値（電話・メール・生年月日などは整えた後の姿。読めなかった項目はnull）
 async function createCustomer(pid, idx, c) {
-  const { last: ln, first: fn, full: name } = resolveName({ name: c.name, last: c.last_name, first: c.first_name });
+  const name = c.name || '名前なし';
   const { data: mc, error } = await supabase.from('provider_manual_customers').insert({ provider_id: pid, display_name: name.slice(0, 60), memo: c.memo || null }).select('id').single();
   if (error) throw new Error(error.message);
   const prof = Object.fromEntries(Object.entries({
-    last_name: ln, first_name: fn, last_name_kana: c.last_name_kana, first_name_kana: c.first_name_kana,
-    phone: normPhone(c.phone), email: normEmail(c.email), gender: c.gender ? normGender(c.gender) : null, birthday: c.birthday ? normDate(c.birthday, { birthday: true }) : null,
+    last_name: c.last_name, first_name: c.first_name, last_name_kana: c.last_name_kana, first_name_kana: c.first_name_kana,
+    phone: c.phone, email: c.email, gender: c.gender, birthday: c.birthday,
     postal_code: c.postal_code, prefecture: c.prefecture, city: c.city, address1: c.address1, address2: c.address2,
-    emergency_name: c.emergency_name, emergency_phone: normPhone(c.emergency_phone),
+    emergency_name: c.emergency_name, emergency_phone: c.emergency_phone,
   }).filter(([, v]) => v));
   if (Object.keys(prof).length) await supabase.from('provider_customer_profiles').insert({ provider_id: pid, manual_customer_id: mc.id, ...prof, updated_by: BY });
   const ref = { manual_id: mc.id, key: `m:${mc.id}` };
@@ -68,8 +69,7 @@ async function createCustomer(pid, idx, c) {
 
 // 予約・回数券・会員プランの行の「お客様」（名前が姓と名の列に分かれていてもよい）
 function customerOf(x) {
-  const n = resolveName({ name: x.customer_name, last: x.customer_last_name, first: x.customer_first_name });
-  return { name: n.full || '名前なし', last_name: n.last, first_name: n.first, phone: x.customer_phone, email: x.customer_email };
+  return { name: x.customer_name || '名前なし', last_name: x.customer_last_name, first_name: x.customer_first_name, phone: x.customer_phone, email: x.customer_email };
 }
 
 async function resolveCustomer(pid, idx, c, counts) {
@@ -113,6 +113,10 @@ async function __POST(request) {
   }
   const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, IMPORT_CHUNK);
   const counts = { created: 0, updated: 0, skipped: 0 };
+  // 値があるのに読めず入らなかった項目の件数（項目→件数）。実際に入った行の分だけ数える
+  // （飛ばした行・エラー行は行自体が入っていないため数えない）。確認画面のプレビューと同じ convertRow の判定
+  const dropped = {};
+  const countDropped = list => { for (const d of list) dropped[d.field] = (dropped[d.field] || 0) + 1; };
   const errors = [];
   const today = jstToday();
   const offset = Number(body.offset) || 0;
@@ -130,21 +134,21 @@ async function __POST(request) {
 
   if (type === 'customers') {
     for (const [i, row] of rows.entries()) {
-      const c = pick(row, body.mapping);
-      if (c.kana && !c.last_name_kana) [c.last_name_kana, c.first_name_kana] = splitName(c.kana);
-      if (!c.name && !c.last_name && !c.first_name) { fail(i, '名前がありません'); continue; }
-      c.memo = [c.memo, c.member_number && `前のサービスの会員番号：${c.member_number}`, c.registered_at && `前のサービスでの登録日：${normDate(c.registered_at) || c.registered_at}`, extraOf(row)].filter(Boolean).join('\n');
-      const { last: ln, first: fn, full: name } = resolveName({ name: c.name, last: c.last_name, first: c.first_name });
+      const conv = convertRow(type, row, body.mapping);
+      const c = conv.values;
+      if (!c.name) { fail(i, '名前がありません'); continue; }
+      c.memo = [c.memo, c.member_number && `前のサービスの会員番号：${c.member_number}`, c.registered_at && `前のサービスでの登録日：${c.registered_at}`, extraOf(row)].filter(Boolean).join('\n');
+      const name = c.name;
       // 顧客の行は、氏名だけの一致（電話もメールも無い行）では統合せず新規作成する（安全側）
       const result = idx.find({ phone: c.phone, email: c.email, name });
       const hit = result.ref;
       try {
-        if (!hit) { await createCustomer(pid, idx, c); counts.created++; countMatch(counts, result); continue; }
+        if (!hit) { await createCustomer(pid, idx, c); counts.created++; countMatch(counts, result); countDropped(conv.dropped); continue; }
         // 既にいるお客様は、空いている項目だけ埋める（Finemeで入れた情報は上書きしない）
         const col = hit.manual_id && !hit.user_id ? 'manual_customer_id' : 'user_id';
         const id = col === 'manual_customer_id' ? hit.manual_id : hit.user_id;
         const { data: cur } = await supabase.from('provider_customer_profiles').select('*').eq('provider_id', pid).eq(col, id).maybeSingle();
-        const next = Object.fromEntries(Object.entries({ last_name: ln, first_name: fn, last_name_kana: c.last_name_kana, first_name_kana: c.first_name_kana, phone: normPhone(c.phone), email: normEmail(c.email), gender: c.gender ? normGender(c.gender) : null, birthday: c.birthday ? normDate(c.birthday, { birthday: true }) : null, postal_code: c.postal_code, prefecture: c.prefecture, city: c.city, address1: c.address1, address2: c.address2, emergency_name: c.emergency_name, emergency_phone: normPhone(c.emergency_phone) }).filter(([k, v]) => v && !cur?.[k]));
+        const next = Object.fromEntries(Object.entries({ last_name: c.last_name, first_name: c.first_name, last_name_kana: c.last_name_kana, first_name_kana: c.first_name_kana, phone: c.phone, email: c.email, gender: c.gender, birthday: c.birthday, postal_code: c.postal_code, prefecture: c.prefecture, city: c.city, address1: c.address1, address2: c.address2, emergency_name: c.emergency_name, emergency_phone: c.emergency_phone }).filter(([k, v]) => v && !cur?.[k]));
         if (cur && Object.keys(next).length) await supabase.from('provider_customer_profiles').update({ ...next, updated_by: BY, updated_at: new Date().toISOString() }).eq('id', cur.id);
         else if (!cur) await supabase.from('provider_customer_profiles').insert({ provider_id: pid, [col]: id, ...next, updated_by: BY });
         if (c.memo && hit.user_id && !hit.manual_id) {
@@ -158,6 +162,7 @@ async function __POST(request) {
         idx.fillContact(hit, c);
         counts.updated++;
         countMatch(counts, result);
+        countDropped(conv.dropped);
       } catch (e) { fail(i, e.message); }
     }
   }
@@ -166,11 +171,11 @@ async function __POST(request) {
     const { data: services } = await supabase.from('provider_services').select('id, name').eq('provider_id', pid);
     const svcOf = new Map((services || []).map(s => [squash(s.name), s]));
     for (const [i, row] of rows.entries()) {
-      const r = pick(row, body.mapping);
-      let date = r.date ? normDate(r.date) : null, time = r.start_time ? normTime(r.start_time) : null;
-      if (r.datetime) { const dt = normDateTime(r.datetime); date = date || dt.date; time = time || dt.time; }
+      const conv = convertRow(type, row, body.mapping);
+      const r = conv.values;
+      const date = r.date, time = r.start_time;
       if (!date) { fail(i, '日付が読めません'); continue; }
-      const st = normStatus(r.status);
+      const st = r.status;
       if (st === 'cancelled') { counts.skipped++; continue; } // キャンセルは取り込まない
       const who = customerOf(r);
       const name = who.name !== '名前なし' ? who.name : (r.customer_phone || r.customer_email);
@@ -184,17 +189,18 @@ async function __POST(request) {
         const svc = svcOf.get(squash(r.menu_name));
         const { error } = await supabase.from('reservations').insert({
           provider_id: pid, user_id: cust.user_id || null, user_name: String(name).slice(0, 60),
-          user_contact: normPhone(r.customer_phone) || normEmail(r.customer_email) || '',
+          user_contact: r.customer_phone || r.customer_email || '',
           note: [r.memo, r.menu_name && !svc && `メニュー：${r.menu_name}`, extraOf(row), '前のサービスから取り込み'].filter(Boolean).join('\n'),
           status: visited ? 'visited' : 'approved', visited_at: visited ? `${date}T${time || '12:00'}:00+09:00` : null,
           booking_mode: 'manual', origin: 'import',
-          reserved_date: date, start_time: time, end_time: r.end_time ? normTime(r.end_time) : null, confirmed_date: date, confirmed_time: time,
+          reserved_date: date, start_time: time, end_time: r.end_time, confirmed_date: date, confirmed_time: time,
           service_id: svc?.id || null, service_name: svc?.name || r.menu_name || null,
           staff_id: r.staff_name ? await staffOf(r.staff_name) : null, staff_manually_assigned: !!r.staff_name,
-          price: r.price ? normInt(r.price) : null,
+          price: r.price,
         });
         if (error) { fail(i, error.message); continue; }
-        if (r.price && normIntDetail(r.price).wasRange) counts.range_price_lower = (counts.range_price_lower || 0) + 1;
+        if (conv.notes.some(n => n.kind === 'range')) counts.range_price_lower = (counts.range_price_lower || 0) + 1;
+        countDropped(conv.dropped);
         counts.created++;
       } catch (e) { fail(i, e.message); }
     }
@@ -204,26 +210,27 @@ async function __POST(request) {
     const { data: pkgs } = await supabase.from('service_packages').select('id, name, ticket_id').eq('provider_id', pid);
     const pkgOf = new Map((pkgs || []).map(p => [squash(p.name), p]));
     for (const [i, row] of rows.entries()) {
-      const t = pick(row, body.mapping);
-      const total = normInt(t.total), used = normInt(t.used);
-      const remaining = normInt(t.remaining) ?? (total != null ? total - (used || 0) : null);
+      const conv = convertRow(type, row, body.mapping);
+      const t = conv.values;
+      const remaining = t.remaining;
       if (!remaining || remaining <= 0) { counts.skipped++; continue; } // 残りが無いものは取り込まない
       try {
         const cust = await resolveCustomer(pid, idx, customerOf(t), counts);
         let userId = cust.user_id;
-        if (!userId) { const linked = await ensureManualLinked(pid, cust.manual_id, normEmail(t.customer_email)); userId = linked.userId; if (!userId) { fail(i, linked.error || 'お客様を準備できませんでした'); continue; } cust.user_id = userId; }
-        const name = (t.ticket_name || '前のサービスの回数券').slice(0, 60);
-        const expires = t.expires_at ? normDate(t.expires_at) : null;
+        if (!userId) { const linked = await ensureManualLinked(pid, cust.manual_id, t.customer_email); userId = linked.userId; if (!userId) { fail(i, linked.error || 'お客様を準備できませんでした'); continue; } cust.user_id = userId; }
+        const name = t.ticket_name || '前のサービスの回数券';
+        const expires = t.expires_at;
         const { data: dup } = await supabase.from('customer_packages').select('id').eq('provider_id', pid).eq('user_id', userId).eq('package_name', name).eq('source', 'import').limit(1);
         if (dup?.length) { counts.skipped++; continue; }
         const pkg = pkgOf.get(squash(t.ticket_name));
         const { error } = await supabase.from('customer_packages').insert({
           provider_id: pid, user_id: userId, package_name: name, total_sessions: remaining, package_type: 'fixed_count',
           package_id: pkg?.id || null, ticket_id: pkg?.ticket_id || null, source: 'import',
-          purchased_at: t.purchased_at && normDate(t.purchased_at) ? `${normDate(t.purchased_at)}T00:00:00+09:00` : new Date().toISOString(),
+          purchased_at: t.purchased_at ? `${t.purchased_at}T00:00:00+09:00` : new Date().toISOString(),
           expires_at: expires ? `${expires}T23:59:59+09:00` : null,
         });
         if (error) { fail(i, error.message); continue; }
+        countDropped(conv.dropped);
         counts.created++;
       } catch (e) { fail(i, e.message); }
     }
@@ -232,11 +239,12 @@ async function __POST(request) {
   if (type === 'memberships') {
     // 月額の引き落としは引き継げないため、お客様のメモに残す。Finemeでの入会は、お客様に入会のご案内を送って始めてもらう
     for (const [i, row] of rows.entries()) {
-      const m = pick(row, body.mapping);
+      const conv = convertRow(type, row, body.mapping);
+      const m = conv.values;
       if (/退会|解約|cancel/i.test(m.status || '')) { counts.skipped++; continue; }
       try {
         const cust = await resolveCustomer(pid, idx, customerOf(m), counts);
-        const line = `前のサービスの会員プラン：${m.plan_name}${m.monthly_fee ? `（月額¥${(normInt(m.monthly_fee) || 0).toLocaleString()}）` : ''}${m.started_at ? `・開始 ${normDate(m.started_at) || m.started_at}` : ''}${m.status ? `・${m.status}` : ''}${m.memo ? `・${m.memo}` : ''}${extraOf(row) ? `・${extraOf(row).replace(/\n/g, '・')}` : ''}`;
+        const line = `前のサービスの会員プラン：${m.plan_name || ''}${m.monthly_fee ? `（月額¥${m.monthly_fee.toLocaleString()}）` : ''}${m.started_at ? `・開始 ${m.started_at}` : ''}${m.status ? `・${m.status}` : ''}${m.memo ? `・${m.memo}` : ''}${extraOf(row) ? `・${extraOf(row).replace(/\n/g, '・')}` : ''}`;
         if (cust.manual_id) {
           const { data: cur } = await supabase.from('provider_manual_customers').select('memo').eq('id', cust.manual_id).single();
           if (String(cur?.memo || '').includes(line)) { counts.skipped++; continue; }
@@ -246,7 +254,8 @@ async function __POST(request) {
           if (String(cur?.note || '').includes(line)) { counts.skipped++; continue; }
           await supabase.from('provider_customer_notes').upsert({ provider_id: pid, user_id: cust.user_id, note: [cur?.note, line].filter(Boolean).join('\n'), updated_at: new Date().toISOString() }, { onConflict: 'provider_id,user_id' });
         }
-        if (m.monthly_fee && normIntDetail(m.monthly_fee).wasRange) counts.range_price_lower = (counts.range_price_lower || 0) + 1;
+        if (conv.notes.some(n => n.kind === 'range')) counts.range_price_lower = (counts.range_price_lower || 0) + 1;
+        countDropped(conv.dropped);
         counts.created++;
       } catch (e) { fail(i, e.message); }
     }
@@ -258,21 +267,22 @@ async function __POST(request) {
     const names = new Set((cur || []).map(x => squash(x.name)));
     let order = Math.max(0, ...(cur || []).map(x => Number(x.sort_order) || 0)) + 1;
     for (const [i, row] of rows.entries()) {
-      const m = pick(row, body.mapping);
-      const name = String(m.name || '').trim().slice(0, 80);
-      const priceDetail = normIntDetail(m.price);
-      const price = priceDetail.value;
+      const conv = convertRow(type, row, body.mapping);
+      const m = conv.values;
+      const name = m.name;
+      const price = m.price;
       if (!name) { fail(i, 'メニュー名がありません'); continue; }
-      if (price === null || price < 0) { fail(i, '料金が読めません'); continue; }
+      if (price === null) { fail(i, '料金が読めません'); continue; }
       if (names.has(squash(name))) { counts.skipped++; continue; }
-      const minutes = m.duration ? normDuration(m.duration) : null;
+      const minutes = m.duration;
       const { error } = await supabase.from('provider_services').insert({
-        provider_id: pid, name, price, description: m.description ? String(m.description).slice(0, 1000) : null,
-        category: m.category ? String(m.category).slice(0, 40) : null,
+        provider_id: pid, name, price, description: m.description,
+        category: m.category,
         duration: minutes ? `${minutes}分` : null, duration_minutes: minutes && minutes > 0 && minutes <= 1440 ? minutes : null, sort_order: order++,
       });
       if (error) { fail(i, error.message); continue; }
-      if (priceDetail.wasRange) counts.range_price_lower = (counts.range_price_lower || 0) + 1;
+      if (conv.notes.some(n => n.kind === 'range')) counts.range_price_lower = (counts.range_price_lower || 0) + 1;
+      countDropped(conv.dropped);
       names.add(squash(name));
       counts.created++;
     }
@@ -283,15 +293,17 @@ async function __POST(request) {
     const { data: cur } = await supabase.from('provider_staff').select('name').eq('provider_id', pid);
     const names = new Set((cur || []).map(x => squash(x.name)));
     for (const [i, row] of rows.entries()) {
-      const m = pick(row, body.mapping);
-      const name = String(m.name || '').trim().slice(0, 40);
+      const conv = convertRow(type, row, body.mapping);
+      const m = conv.values;
+      const name = m.name;
       if (!name) { fail(i, 'スタッフ名がありません'); continue; }
       if (names.has(squash(name))) { counts.skipped++; continue; }
       const { error } = await supabase.from('provider_staff').insert({
-        provider_id: pid, name, role: m.role ? String(m.role).slice(0, 40) : null, bio: m.bio ? String(m.bio).slice(0, 1000) : null,
+        provider_id: pid, name, role: m.role, bio: m.bio,
         is_public: false, bookable: false,
       });
       if (error) { fail(i, error.message); continue; }
+      countDropped(conv.dropped);
       names.add(squash(name));
       counts.created++;
     }
@@ -299,42 +311,44 @@ async function __POST(request) {
 
   if (type === 'shifts') {
     for (const [i, row] of rows.entries()) {
-      const s = pick(row, body.mapping);
-      const date = normDate(s.date), st = normTime(s.start_time), en = normTime(s.end_time);
+      const conv = convertRow(type, row, body.mapping);
+      const s = conv.values;
+      const date = s.date, st = s.start_time, en = s.end_time;
       if (!date || !st || !en) { fail(i, '日付か時刻が読めません'); continue; }
       const staffId = await staffOf(s.staff_name);
       if (!staffId) { fail(i, 'スタッフ名がありません'); continue; }
       const { data: dup } = await supabase.from('provider_shift_entries').select('id').eq('provider_id', pid).eq('staff_id', staffId).eq('date', date).eq('start_time', st).limit(1);
       if (dup?.length) { counts.skipped++; continue; }
       const { error } = await supabase.from('provider_shift_entries').insert({ provider_id: pid, staff_id: staffId, date, start_time: st, end_time: en, source: 'manual' });
-      if (error) fail(i, error.message); else counts.created++;
+      if (error) fail(i, error.message); else { countDropped(conv.dropped); counts.created++; }
     }
   }
 
   if (type === 'attendance') {
     for (const [i, row] of rows.entries()) {
-      const r = pick(row, body.mapping);
-      const date = normDate(r.date);
+      const conv = convertRow(type, row, body.mapping);
+      const r = conv.values;
+      const date = r.date;
       if (!date) { fail(i, '日付が読めません'); continue; }
       const staffId = await staffOf(r.staff_name);
       if (!staffId) { fail(i, 'スタッフ名がありません'); continue; }
-      const inT = normTime(r.clock_in);
+      const inT = r.clock_in;
       const at = t => {
         // 出勤より前の時刻は、日をまたいだ翌日として扱う
         const next = inT && t < inT ? new Date(new Date(`${date}T00:00:00Z`).getTime() + 86400000).toISOString().slice(0, 10) : date;
         return `${next}T${t}:00+09:00`;
       };
       const punches = [['in', r.clock_in], ['break_start', r.break_start], ['break_end', r.break_end], ['out', r.clock_out]]
-        .map(([kind, v]) => [kind, normTime(v)]).filter(([, t]) => t).map(([kind, t]) => ({ provider_id: pid, staff_id: staffId, kind, punched_at: at(t), source: 'manual', created_by: BY, note: '前のサービスから取り込み' }));
+        .filter(([, t]) => t).map(([kind, t]) => ({ provider_id: pid, staff_id: staffId, kind, punched_at: at(t), source: 'manual', created_by: BY, note: '前のサービスから取り込み' }));
       if (!punches.length) { fail(i, '時刻が読めません'); continue; }
       const { data: dup } = await supabase.from('provider_attendance_punches').select('id').eq('provider_id', pid).eq('staff_id', staffId).eq('kind', 'in').eq('punched_at', punches[0].punched_at).is('voided_at', null).limit(1);
       if (dup?.length) { counts.skipped++; continue; }
       const { error } = await supabase.from('provider_attendance_punches').insert(punches);
-      if (error) fail(i, error.message); else counts.created++;
+      if (error) fail(i, error.message); else { countDropped(conv.dropped); counts.created++; }
     }
   }
 
-  return Response.json({ ok: true, ...counts, errors });
+  return Response.json({ ok: true, ...counts, dropped, errors });
 }
 
 export const POST = withAudit(__POST);
