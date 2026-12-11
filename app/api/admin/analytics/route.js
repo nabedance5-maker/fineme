@@ -21,7 +21,7 @@ function rangeStart(range) {
   return { start, days };
 }
 
-const SECTION_LABEL = { top: 'トップ', fineme: 'Fineme', belle: 'Belle', feature: '記事（Fineme）', journal: '記事（Belle）', diagnosis: 'Me Scan', mirror: 'Mirror', provider_page: '店舗ページ', mypage: 'マイページ', business: '契約者向け・営業', other: 'その他' };
+const SECTION_LABEL = { top: 'トップ', fineme: 'Fineme', belle: 'Belle', feature: '記事（Fineme）', journal: '記事（Belle）', diagnosis: 'Me Scan', mirror: 'Mirror', provider_page: '店舗ページ', partner_join: '紹介パートナー経由LP', mypage: 'マイページ', business: '契約者向け・営業', other: 'その他' };
 
 async function loadViews(since) {
   const rows = [];
@@ -68,7 +68,7 @@ export async function GET(request) {
     if (v.visitor_id) visitors.add(v.visitor_id);
     if (v.session_id) sessions.add(v.session_id);
     bump(pages, v.path, v.visitor_id);
-    bump(refs, v.referrer_host || '（直接・不明）', v.visitor_id);
+    bump(refs, v.referrer_host ? v.referrer_host.replace(/^internal:/, 'サイト内：') : '（直接・不明）', v.visitor_id);
     if (v.utm_source) bump(utms, [v.utm_source, v.utm_medium, v.utm_campaign].filter(Boolean).join(' / '), v.visitor_id);
     bump(sections, SECTION_LABEL[v.section] || v.section || 'その他', v.visitor_id);
     bump(devices, v.device === 'mobile' ? 'スマホ' : 'パソコン', v.visitor_id);
