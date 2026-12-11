@@ -7,7 +7,7 @@
 //  どこにも入らない列は、お客様のメモに「見出し：値」で残す（チェックを外せば残さない）。取り込みは、お客様→回数券→予約…の順に続けて行う。
 import { useState } from 'react';
 import { freshAccessToken } from '@/lib/browser-auth';
-import { IMPORT_TYPES, IMPORT_CHUNK, MAX_IMPORT_ROWS, IMPORT_ORDER, EXTRA_TARGETS, MAX_IMPORT_PARTS, decodeCsvBytes, parseCsv, missingRequired, pick, rowMatches } from '@/lib/import-schema';
+import { IMPORT_TYPES, IMPORT_CHUNK, MAX_IMPORT_ROWS, IMPORT_ORDER, EXTRA_TARGETS, MAX_IMPORT_PARTS, decodeCsvBytes, parseCsv, missingRequired, pick, rowMatches, looksLikeDataRow } from '@/lib/import-schema';
 
 const CSS = `
 .dim { display: grid; gap: 14px; }
@@ -73,19 +73,25 @@ export default function DataImport() {
   const [progress, setProgress] = useState({ part: 0, ratio: 0 });
   const [results, setResults] = useState([]);
   const [error, setError] = useState('');
+  const [includeFirstRow, setIncludeFirstRow] = useState(true); // 見出しが無さそうなCSVで、1行目もデータとして取り込むか
 
   async function onFile(e) {
     const f = e.target.files?.[0];
     if (!f) return;
-    setError(''); setResults([]); setPhase('reading');
+    setError(''); setResults([]); setPhase('reading'); setIncludeFirstRow(true);
     try {
       const all = parseCsv(decodeCsvBytes(await f.arrayBuffer()));
-      if (all.length < 2) { setError('CSVの中身が読めませんでした（1行目に見出し、2行目からデータが入っているか確かめてください）'); setPhase('idle'); return; }
+      // 1行目が見出しではなくデータらしい形なら、見出しなしCSVとして扱う（1人目を消さない）。
+      // 見出しは「1列目」等で代替し、確認画面のチェックで1行目の扱いを変えられる
+      const headerless = all.length >= 1 && looksLikeDataRow(all[0]);
+      if (all.length < 2 && !headerless) { setError('CSVの中身が読めませんでした（1行目に見出し、2行目からデータが入っているか確かめてください）'); setPhase('idle'); return; }
       const headers = all[0].map(h => String(h).trim());
-      const rows = all.slice(1, MAX_IMPORT_ROWS + 1);
-      setFile({ name: f.name, headers, rows, over: all.length - 1 > MAX_IMPORT_ROWS });
+      const rows = all.slice(1, headerless ? MAX_IMPORT_ROWS : MAX_IMPORT_ROWS + 1);
+      const analyzeHeaders = headerless ? headers.map((_, i) => `${i + 1}列目`) : headers;
+      const analyzeRows = headerless ? all.slice(0, MAX_IMPORT_ROWS) : rows;
+      setFile({ name: f.name, headers, rows, headerless, over: all.length - (headerless ? 0 : 1) > MAX_IMPORT_ROWS });
       setPhase('analyzing');
-      const res = await fetch('/api/provider/import/analyze', { method: 'POST', headers: await authH(), body: JSON.stringify({ filename: f.name, headers, samples: rows.slice(0, 3), distinct: distinctValues(headers, rows) }) });
+      const res = await fetch('/api/provider/import/analyze', { method: 'POST', headers: await authH(), body: JSON.stringify({ filename: f.name, headers: analyzeHeaders, samples: analyzeRows.slice(0, 3), distinct: distinctValues(analyzeHeaders, analyzeRows) }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { setError(d.error || '読み取りに失敗しました'); setPhase('idle'); return; }
       const ps = Array.isArray(d.parts) && d.parts.length ? d.parts : (d.unsupported ? [] : [{ type: d.type || 'customers', mapping: d.mapping || {}, filter: null }]);
@@ -95,14 +101,19 @@ export default function DataImport() {
       setKeepExtras(Object.fromEntries(ex.map(i => [i, true])));
       setAi({ confidence: d.confidence, notes: d.notes || [], fallback: !!d.fallback, msg: d.fallback ? d.error : '', unsupported: !!d.unsupported });
       setPhase('review');
-    } catch {
-      setError('ファイルを読めませんでした。CSV形式（カンマ区切り）で書き出したファイルを選んでください');
+    } catch (e) {
+      // 文字コードが読めない場合は、その案内をそのまま出す（文字化けしたまま進めない）
+      setError(String(e?.message || '').includes('文字コード') ? e.message : 'ファイルを読めませんでした。CSV形式（カンマ区切り）で書き出したファイルを選んでください');
       setPhase('idle');
     }
   }
 
+  // 見出しなしCSVで「1行目もデータ」を選んでいる間は、1行目をデータ行に含め、見出しは「1列目」等で代替する
+  const firstRowIsData = !!(file?.headerless && includeFirstRow);
+  const effHeaders = file ? (firstRowIsData ? file.headers.map((_, i) => `${i + 1}列目`) : file.headers) : [];
+  const effRows = file ? (firstRowIsData ? [file.headers, ...file.rows] : file.rows) : [];
   const updatePart = (idx, patch) => setParts(ps => ps.map((p, i) => (i === idx ? { ...p, ...patch } : p)));
-  const rowsOf = p => (p.filter ? file.rows.map((r, i) => [r, i]).filter(([r]) => rowMatches(r, p.filter)) : file.rows.map((r, i) => [r, i]));
+  const rowsOf = p => (p.filter ? effRows.map((r, i) => [r, i]).filter(([r]) => rowMatches(r, p.filter)) : effRows.map((r, i) => [r, i]));
   // メモに残す列は、お客様（なければ予約・会員プラン）の取り込みのうち、最初の1つに付ける
   const extraTargetIdx = parts.findIndex(p => p.type === 'customers') >= 0 ? parts.findIndex(p => p.type === 'customers') : parts.findIndex(p => EXTRA_TARGETS.includes(p.type));
 
@@ -112,19 +123,21 @@ export default function DataImport() {
     const out = [];
     for (const [n, { p, i: partIdx }] of order.entries()) {
       const target = rowsOf(p);
-      const ex = partIdx === extraTargetIdx ? extras.filter(i => keepExtras[i]).map(i => ({ i, label: file.headers[i] || `${i + 1}列目` })) : [];
-      const total = { type: p.type, rows: target.length, created: 0, updated: 0, skipped: 0, customers_created: 0, staff_created: 0, errors: [] };
+      const ex = partIdx === extraTargetIdx ? extras.filter(i => keepExtras[i]).map(i => ({ i, label: effHeaders[i] || `${i + 1}列目` })) : [];
+      const total = { type: p.type, rows: target.length, created: 0, updated: 0, skipped: 0, customers_created: 0, staff_created: 0, merged_by_email: 0, merged_by_phone: 0, merged_by_name: 0, merged_by_name_only: 0, created_name_only: 0, created_name_conflict: 0, created_ambiguous: 0, range_price_lower: 0, errors: [] };
       for (let k = 0; k < target.length; k += IMPORT_CHUNK) {
         const chunk = target.slice(k, k + IMPORT_CHUNK);
         setProgress({ part: n, ratio: k / Math.max(1, target.length) });
-        const res = await fetch('/api/provider/import/commit', { method: 'POST', headers: await authH(), body: JSON.stringify({ type: p.type, mapping: p.mapping, rows: chunk.map(c => c[0]), lines: chunk.map(c => c[1]), extras: ex }) }).catch(() => null);
+        // エラーの行番号をファイルどおりに出す（見出しなしで1行目もデータの時は1行ずれる）
+        const lineShift = firstRowIsData ? 1 : 0;
+        const res = await fetch('/api/provider/import/commit', { method: 'POST', headers: await authH(), body: JSON.stringify({ type: p.type, mapping: p.mapping, rows: chunk.map(c => c[0]), lines: chunk.map(c => c[1] - lineShift), extras: ex }) }).catch(() => null);
         const d = res ? await res.json().catch(() => ({})) : {};
         if (!res || !res.ok) {
-          setError(`${IMPORT_TYPES[p.type].label}の${chunk[0][1] + 2}行目からの取り込みで止まりました：${d.error || '通信エラー'}（ここまでの分は取り込まれています。同じファイルをもう一度取り込んでも、二重には入りません）`);
+          setError(`${IMPORT_TYPES[p.type].label}の${chunk[0][1] + 2 - lineShift}行目からの取り込みで止まりました：${d.error || '通信エラー'}（ここまでの分は取り込まれています。同じファイルをもう一度取り込んでも、二重には入りません）`);
           out.push(total); setResults(out); setPhase('done');
           return;
         }
-        ['created', 'updated', 'skipped', 'customers_created', 'staff_created'].forEach(key => { total[key] += d[key] || 0; });
+        ['created', 'updated', 'skipped', 'customers_created', 'staff_created', 'merged_by_email', 'merged_by_phone', 'merged_by_name', 'merged_by_name_only', 'created_name_only', 'created_name_conflict', 'created_ambiguous', 'range_price_lower'].forEach(key => { total[key] += d[key] || 0; });
         total.errors.push(...(d.errors || []));
       }
       out.push(total);
@@ -138,7 +151,7 @@ export default function DataImport() {
 
   const missingAll = phase === 'review' ? parts.map(p => missingRequired(p.type, p.mapping)) : [];
   const blocked = !parts.length || missingAll.some(m => m.length);
-  const colLabel = i => `${file.headers[i] || `${i + 1}列目`}（例：${String(file.rows[0]?.[i] ?? '').slice(0, 16) || '空'}）`;
+  const colLabel = i => `${effHeaders[i] || `${i + 1}列目`}（例：${String(effRows[0]?.[i] ?? '').slice(0, 16) || '空'}）`;
   const unusedTypes = Object.keys(IMPORT_TYPES).filter(t => !parts.some(p => p.type === t));
 
   return (
@@ -158,11 +171,20 @@ export default function DataImport() {
 
       {phase === 'review' && file && (
         <div className="dim-box">
-          <div className="dim-row"><b>{file.name}</b><span>{file.rows.length.toLocaleString()}行</span>{file.over && <span className="dim-warn">{MAX_IMPORT_ROWS.toLocaleString()}行までです。残りはファイルを分けてください</span>}</div>
+          <div className="dim-row"><b>{file.name}</b><span>{effRows.length.toLocaleString()}行</span>{file.over && <span className="dim-warn">{MAX_IMPORT_ROWS.toLocaleString()}行までです。残りはファイルを分けてください</span>}</div>
           {ai && !ai.fallback && parts.length > 0 && <span className="dim-ai">AIが{parts.length > 1 ? `${parts.length}種類に振り分けました` : '割り振りました'}（{ai.confidence === 'high' ? '自信あり' : ai.confidence === 'low' ? '自信なし・よく確かめてください' : 'だいたい合っているはず・確かめてください'}）</span>}
           {ai?.fallback && <p className="dim-warn">{ai.msg}</p>}
           {ai?.unsupported && <p className="dim-warn">このファイルは、Finemeに取り込める種類（下の「取り込みを足す」の一覧）に当てはまりませんでした。種類を選んで手で割り振ることもできます。</p>}
           {ai?.notes?.length > 0 && <ul className="dim-note" style={{ paddingLeft: '18px', margin: 0 }}>{ai.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+          {file.headerless && (
+            <div className="dim-warn">
+              1行目が見出しではなく、データのように見えます（例：{file.headers.filter(Boolean).slice(0, 3).join('／').slice(0, 60)}）。
+              <label style={{ display: 'flex', gap: '6px', alignItems: 'center', marginTop: '6px' }}>
+                <input type="checkbox" checked={includeFirstRow} onChange={e => setIncludeFirstRow(e.target.checked)} />
+                1行目もデータとして取り込む（外すと、1行目を見出しとして扱います）
+              </label>
+            </div>
+          )}
 
           {parts.map((p, idx) => {
             const def = IMPORT_TYPES[p.type];
@@ -182,7 +204,7 @@ export default function DataImport() {
                 </div>
                 {p.filter && (
                   <div className="dim-row">
-                    <span className="dim-note">「{file.headers[p.filter.i] || `${p.filter.i + 1}列目`}」が {p.filter.values.map(v => `「${v}」`).join('・')} の行だけ</span>
+                    <span className="dim-note">「{effHeaders[p.filter.i] || `${p.filter.i + 1}列目`}」が {p.filter.values.map(v => `「${v}」`).join('・')} の行だけ</span>
                     <button type="button" className="btn btn-ghost" style={{ fontSize: '12px' }} onClick={() => updatePart(idx, { filter: null })}>全部の行にする</button>
                   </div>
                 )}
@@ -192,7 +214,7 @@ export default function DataImport() {
                     <label key={k} className={Number.isInteger(p.mapping[k]) ? 'on' : ''}>{label}
                       <select value={Number.isInteger(p.mapping[k]) ? p.mapping[k] : ''} onChange={e => updatePart(idx, { mapping: { ...p.mapping, [k]: e.target.value === '' ? null : Number(e.target.value) } })}>
                         <option value="">入れない</option>
-                        {file.headers.map((_, i) => <option key={i} value={i}>{colLabel(i)}</option>)}
+                        {effHeaders.map((_, i) => <option key={i} value={i}>{colLabel(i)}</option>)}
                       </select>
                     </label>
                   ))}
@@ -232,7 +254,7 @@ export default function DataImport() {
             </div>
           )}
 
-          <p className="dim-note">すでにFinemeにいるお客様（電話・メール・氏名が同じ方）は新しく作らず、空いている項目だけを埋めます。同じ名前のメニュー・スタッフは作りません。同じファイルを2回取り込んでも、二重には入りません。</p>
+          <p className="dim-note">すでにFinemeにいるお客様は、電話かメールが同じ方と、氏名が同じで電話・メールが既存と矛盾しない方（既存側が空の場合）だけを同じお客様として、空いている項目だけを埋めます。お客様の行で氏名だけが同じで電話・メールが無い場合や、電話・メールが既存のお客様と違う場合は、同姓同名の別のお客様として新しく作ります（同姓同名の別人と情報が混ざらないようにするためです。件数は結果に表示します）。予約・来店履歴・回数券・会員プランの行は、電話・メールが無い場合に限り、氏名が一致するお客様が1人だけいればその方に付けます。同じ名前のメニュー・スタッフは作りません。同じファイルを2回取り込んでも、二重には入りません。</p>
           <div className="dim-row">
             <button type="button" className="btn" disabled={blocked} onClick={runImport}>{parts.length > 1 ? `${parts.length}種類をまとめて取り込む` : parts.length ? `${rowsOf(parts[0]).length.toLocaleString()}行を${IMPORT_TYPES[parts[0].type].label}として取り込む` : '取り込む種類を選んでください'}</button>
             <button type="button" className="btn btn-ghost" onClick={() => { setPhase('idle'); setFile(null); setParts([]); }}>やめる</button>
@@ -259,6 +281,13 @@ export default function DataImport() {
               {r.staff_created > 0 && <><br />Finemeにまだいなかったスタッフを{r.staff_created}人、非公開で作りました（「スタッフ」で確かめてください）。</>}
               {r.type === 'staff' && r.created > 0 && <><br />スタッフは非公開・指名候補なしで作りました。「スタッフ」で公開と「予約時の指名候補に出す」を選んでください。</>}
               {r.type === 'memberships' && <><br />月額プランは、お客様のメモに残しました。Finemeで引き落としを始めるには、お客様に入会のご案内を送ってください。</>}
+              {(r.merged_by_phone + r.merged_by_email) > 0 && <><br />電話・メールが一致して、既存のお客様に付けた {(r.merged_by_phone + r.merged_by_email).toLocaleString()}件</>}
+              {r.merged_by_name > 0 && <><br />氏名が一致し、電話・メールが既存と矛盾しなかったため、既存のお客様に付けた {r.merged_by_name.toLocaleString()}件</>}
+              {r.merged_by_name_only > 0 && <><br />電話・メールが無く、氏名だけで既存のお客様に付けた {r.merged_by_name_only.toLocaleString()}件（同姓同名の別人の行が混ざっていないか、念のため確かめてください）</>}
+              {r.created_name_only > 0 && <><br />氏名だけが同じ既存のお客様がいましたが、電話・メールが無いため統合せず、新しく作った {r.created_name_only.toLocaleString()}件（同じ方だった場合は、お客様の一覧で確かめてください）</>}
+              {r.created_name_conflict > 0 && <><br />同姓同名の既存のお客様がいましたが、電話・メールが違うため、別のお客様として新しく作った {r.created_name_conflict.toLocaleString()}件</>}
+              {r.created_ambiguous > 0 && <><br />同姓同名のお客様が複数いる（または電話とメールが別のお客様を指す）ため、統合せず新しく作った {r.created_ambiguous.toLocaleString()}件</>}
+              {r.range_price_lower > 0 && <><br />料金が「5,000〜8,000」のような範囲表記だった {r.range_price_lower.toLocaleString()}件は、下限の金額で入れました</>}
               {r.errors.length > 0 && <><br />入れられなかった行：<ul className="dim-err">{r.errors.map((e, j) => <li key={j}>{e}</li>)}</ul></>}
             </div>
           ))}
