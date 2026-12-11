@@ -828,3 +828,64 @@
   .pj-monitor-list > div { grid-template-columns: 1fr; gap: 4px; }
   .pj-monitor-cta .pj-btn, .pj-repeat-check .pj-btn { width: 100%; white-space: normal; }
 }
+
+/* ── 視覚化リデザイン①〜④（2026-12-11） ── */
+/* ① Problemカードの場面イラスト */
+.pj-problem-art { display: block; width: 100%; max-width: 340px; height: auto; margin-bottom: 18px; position: relative; }
+.pj-problem p { font-size: 15.5px; font-weight: 600; color: var(--paper-ink); }
+
+/* ② モニター価格対比・締切バッジ・お願い2項目 */
+.pj-monitor-price {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px;
+  padding: 24px; border-radius: 16px; border: 1px solid rgba(201,168,76,.45);
+  background: linear-gradient(180deg, rgba(201,168,76,.12), rgba(201,168,76,.04));
+}
+.pj-monitor-price-from, .pj-monitor-price-to { display: grid; gap: 2px; }
+.pj-monitor-price-from span, .pj-monitor-price-to span { font-size: 13px; font-weight: 700; letter-spacing: .06em; color: var(--dim); }
+.pj-monitor-price-from b { font-family: var(--serif); font-size: clamp(24px, 4vw, 34px); font-weight: 700; color: var(--dim); text-decoration: line-through; text-decoration-color: rgba(232,163,94,.8); text-decoration-thickness: 2px; }
+.pj-monitor-price-arrow { font-size: 26px; color: var(--brass-hi); }
+.pj-monitor-price-to b { font-family: var(--serif); font-size: clamp(44px, 7vw, 64px); font-weight: 800; line-height: 1.05; color: var(--brass-hi); }
+.pj-monitor-deadline {
+  margin-left: auto; padding: 8px 16px; border-radius: 999px;
+  border: 1.5px solid var(--brass); color: var(--brass-hi);
+  font-size: 14px; font-weight: 800; letter-spacing: .04em; white-space: nowrap;
+}
+.pj-monitor-asks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.pj-monitor-asks li {
+  display: flex; align-items: center; gap: 12px; padding: 14px 16px;
+  border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.03);
+  font-size: 14.5px; font-weight: 600; line-height: 1.6;
+}
+.pj-monitor-ask-icon {
+  flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  font-family: var(--serif); font-weight: 800; font-size: 15px; color: #10131a; background: var(--brass-hi);
+}
+.pj-monitor-after { font-size: 13.5px; line-height: 1.8; color: var(--dim); }
+
+/* ③ できること一覧の折りたたみ */
+.pj-fgroup-more summary {
+  cursor: pointer; list-style: none; padding: 12px 0 2px;
+  font-size: 13.5px; font-weight: 800; color: var(--brass-hi); letter-spacing: .04em;
+}
+.pj-fgroup-more summary::-webkit-details-marker { display: none; }
+.pj-fgroup-more summary::after { content: ' ＋'; }
+.pj-fgroup-more[open] summary::after { content: ' －'; }
+.pj-fgroup-more summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ④ 紹介パートナーの数字カード */
+.pj-partner-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; max-width: 680px; margin: 0 auto 32px; text-align: left; }
+.pj-partner-card {
+  display: grid; gap: 4px; padding: 24px 22px; border-radius: 18px;
+  background: #fbf8f2; border: 1px solid var(--paper-line);
+  box-shadow: 0 12px 30px rgba(23,27,34,.06);
+}
+.pj-partner-card-label { font-size: 13px; font-weight: 800; letter-spacing: .12em; color: #8a6a17; }
+.pj-partner-card-num { font-family: var(--serif); font-size: clamp(30px, 5vw, 42px); font-weight: 800; line-height: 1.15; color: var(--paper-ink); }
+.pj-partner-card-unit { font-size: .5em; font-weight: 700; margin-left: 2px; }
+.pj-partner-card-note { font-size: 13px; line-height: 1.7; color: var(--paper-dim); }
+
+@media (max-width: 600px) {
+  .pj-monitor-asks { grid-template-columns: 1fr; }
+  .pj-monitor-deadline { margin-left: 0; }
+  .pj-partner-cards { grid-template-columns: 1fr; }
+}
