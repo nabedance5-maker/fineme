@@ -83,6 +83,20 @@
 
 /* ── ① ヒーロー ── */
 .pj-hero { position: relative; padding: 72px 0 88px; isolation: isolate; overflow: hidden; }
+/* FV背景：専門店の写真コラージュ＋暗いオーバーレイ（2026-12-11。「空いた時間は〜」帯と同じ資産・世界観） */
+.pj-hero-photo { position: absolute; inset: 0; z-index: -3; display: grid; grid-template-columns: repeat(4, 1fr); }
+.pj-hero-photo img { width: 100%; height: 100%; min-height: 0; display: block; object-fit: cover; filter: grayscale(.35) contrast(1.05); transform: scale(1.06); animation: pjKen 22s ease-in-out infinite alternate; }
+.pj-hero-photo img:nth-child(2n) { animation-direction: alternate-reverse; }
+.pj-hero-shade {
+  position: absolute; inset: 0; z-index: -2; pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(11,15,23,.82) 0%, rgba(11,15,23,.35) 22%, rgba(11,15,23,.35) 72%, var(--ink) 100%),
+    linear-gradient(90deg, rgba(11,15,23,.95) 0%, rgba(11,15,23,.82) 42%, rgba(11,15,23,.45) 100%);
+}
+.pj-hero-grid { position: relative; z-index: 1; }
+.pj-hero-copy { text-shadow: 0 2px 24px rgba(11,15,23,.65); }
+.pj-hero .pj-chip, .pj-hero .pj-trust li { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); background: rgba(11,15,23,.45); }
+.pj-hero .pj-btn-ghost { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); background: rgba(11,15,23,.45); }
 .pj-hero:has(.pj-mbanner) { padding-top: 0; }
 .pj-hero:has(.pj-mbanner) .pj-hero-grid { padding-top: 48px; }
 /* FV最上部の無料モニター告知（2026-11-18） */
@@ -612,6 +626,47 @@
 .pj-leak-bars span { flex: 1; height: var(--h); border-radius: 6px 6px 0 0; background: linear-gradient(180deg, rgba(232,163,94,.85), rgba(232,163,94,.25)); transition: height .9s cubic-bezier(.2,.7,.2,1); transition-delay: calc(var(--i) * 90ms + 200ms); }
 .pj-js .pj-leak:not(.in) .pj-leak-bars span { height: 100%; }
 .pj-leak-note { font-size: 12px; color: rgba(243,239,230,.6); margin-top: 10px; }
+
+/* 「器」の比喩（2026-12-11） */
+.pj-vessel { margin: 56px auto 8px; max-width: 880px; text-align: center; }
+.pj-vessel-cap {
+  font-family: var(--serif); font-weight: 800; font-size: clamp(20px, 3.4vw, 30px);
+  line-height: 1.65; text-wrap: balance; margin-bottom: 28px;
+}
+.pj-vessel svg { width: 100%; height: auto; display: block; }
+.pj-vessel-body { fill: rgba(255,255,255,.03); stroke: rgba(243,239,230,.55); stroke-width: 3; stroke-linejoin: round; }
+.pj-vessel-rim { stroke: rgba(243,239,230,.75); stroke-width: 5; stroke-linecap: round; }
+.pj-vessel-stream {
+  stroke: var(--brass-hi); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 2 10; opacity: .85;
+  animation: pjVesselPour 1s linear infinite;
+}
+@keyframes pjVesselPour { to { stroke-dashoffset: -12; } }
+.pj-vessel-stream-label { fill: var(--dim); font-size: 15px; font-weight: 700; font-family: var(--sans); }
+.pj-vessel-hole { fill: var(--ink); stroke: var(--warn); stroke-width: 2.5; }
+.pj-vessel-drip { fill: var(--warn); opacity: 0; animation: pjVesselDrip 1.7s ease-in infinite; animation-delay: calc(var(--i) * .42s); }
+.pj-vessel-drip-2 { animation-delay: calc(var(--i) * .42s + .85s); }
+@keyframes pjVesselDrip {
+  0% { transform: translateY(0); opacity: 0; }
+  18% { opacity: .95; }
+  78% { opacity: .95; }
+  100% { transform: translateY(52px); opacity: 0; }
+}
+.pj-vessel-puddle { fill: rgba(232,163,94,.22); }
+.pj-vessel-patch { fill: rgba(201,168,76,.28); stroke: var(--brass-hi); stroke-width: 2; }
+.pj-vessel-check { stroke: var(--brass-hi); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.pj-vessel-fill { transform-origin: 534px 266px; transition: transform 2.4s cubic-bezier(.2,.7,.2,1) .3s; }
+.pj-js .pj-vessel:not(.in) .pj-vessel-fill { transform: scaleY(.12); }
+.pj-vessel-arrow { stroke: var(--brass-hi); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.pj-vessel-arrow-label { fill: var(--brass-hi); font-size: 16px; font-weight: 800; font-family: var(--sans); }
+.pj-vessel-label { fill: var(--text); font-size: 17px; font-weight: 800; font-family: var(--sans); }
+@media (max-width: 820px) {
+  .pj-hero-photo { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); }
+  .pj-hero-shade {
+    background:
+      linear-gradient(180deg, rgba(11,15,23,.88) 0%, rgba(11,15,23,.62) 40%, rgba(11,15,23,.78) 78%, var(--ink) 100%);
+  }
+  .pj-vessel { margin-top: 44px; }
+}
 .pj-paper-tight { padding: 88px 0; }
 .pj-paper-tight .pj-statement { margin-top: 0; }
 
