@@ -7,11 +7,11 @@ import { MONITOR_CAMPAIGN, REPEAT_CHECK, isMonitorOpen, monitorDeadlineLabel, mo
 
 export const metadata = {
   alternates: { canonical: 'https://www.fineme.me/provider/join' },
-  title: 'いま通っているお客様を、離さない：Fineme 店舗向けのご案内',
+  title: '新規を頑張っているのに売上が伸びない理由｜Fineme 店舗向けのご案内',
   description: '予約・チケットと会員プラン・決済・顧客カルテ・LINEとメールの配信・スタッフと勤怠まで、お客様のリピートを作ることに特化した店舗運営SaaS。AI専属コンサルが次の一手を提案します。IT担当がいない個人〜小規模店舗でも始められるAI導入・店舗DXの第一歩に。月額¥5,000から、予約の手数料なし。パーソナルジム・眉毛サロン・美容師・外見コンサルなど個人〜小規模店舗向け。',
   keywords: ['店舗 顧客管理 SaaS', 'パーソナルジム 予約 会員管理', '眉毛サロン 予約 リピート', '回数券 チケット 管理', '月会費 管理 ジム', 'AI 店舗コンサル', '休眠顧客 掘り起こし', 'シフト 勤怠 小規模店舗', '予約ウィジェット 自社サイト', '店舗 AI導入', '店舗 DX 小規模', 'サロン AI 活用'],
   openGraph: {
-    title: 'いま通っているお客様を、離さない | Fineme 店舗向けのご案内',
+    title: '新規を頑張っているのに売上が伸びない理由｜Fineme 店舗向けのご案内',
     description: '予約・チケット・会員プラン・決済・カルテ・配信・スタッフ管理をひとつに。AI専属コンサル付き、月額¥5,000から使えるリピート特化の店舗運営SaaSです。',
   },
 };
@@ -125,7 +125,7 @@ const FAQ = [
   ['どんなお店で使えますか？', 'パーソナルジム・眉毛サロン・美容室・エステ・ネイル・外見コンサルなど、予約制でお客様に繰り返し通っていただく個人〜小規模の店舗向けです。'],
   ['AI専属コンサルとは何ですか？', '管理画面のどこにいても、AIがお店の数字を見て次の一手を提案する機能です。提案は助言で終わらず、お客様へのLINE送信などまでワンタップで実行できます。'],
   ['初期費用はかかりますか？', 'かかりません。登録料は当面の間無料で、お支払いは月額プランの料金だけです。'],
-  ['月額料金はいつから発生しますか？', 'プランをお申し込みいただいた日からです。Finemeは新規のお客様を取ってくる広告ではなく、予約・決済・顧客管理・リピートのための店舗運営ツールなので、お使いいただく期間に応じて月額をいただいています。'],
+  ['月額料金はいつから発生しますか？', 'プランをお申し込みいただいた日からです。Finemeは、予約・決済・顧客管理・リピートのための店舗運営ツールです。お使いいただく期間に応じて月額をいただいています。'],
   ['決済手数料はどんなときにかかりますか？', 'お客様がFineme経由でオンライン決済したときだけ、決済額の4.5%（カード会社の手数料込み）がかかり、入金額から差し引かれます。予約そのものの手数料はありません。'],
   ['いま使っている予約サイトと併用できますか？', '併用できます。他の予約サイトから入った予約は、お店の予約入力からFinemeのカレンダーに登録できるので、予約とお客様の記録を1か所にまとめられます。2回目以降のご予約は、お店のページやLINEから直接受けられます。'],
   ['会員さんは今まで通り予約できますか？', 'できます。お店のページの「会員」タブから、お持ちのチケットを選ぶとそのチケットで予約できるメニューと空き時間が出て、そのまま予約まで完了します。単発で予約するか、チケットを使うかもお客様が選べます。'],
@@ -265,12 +265,12 @@ export default async function ProviderJoinPage(props) {
               <span className="pj-chip">AI専属コンサル付き</span>
             </div>
             <h1 className="pj-h1 pj-rise" style={{ '--d': '120ms' }}>
-              <span className="pj-nb">新規集客の前に、</span><br />
-              <em className="pj-gold"><span className="pj-nb">今のお客様を、</span><span className="pj-nb">離さない。</span></em>
+              <span className="pj-nb">新規を頑張っているのに、</span><br />
+              <em className="pj-gold"><span className="pj-nb">売上が伸びない。</span></em>
             </h1>
             <p className="pj-lead pj-rise" style={{ '--d': '240ms' }}>
-              パーソナルジム・エステ・ネイル・美容室など、外見磨きの専門店のリピーターづくりを仕組み化する運営システムです。{''}
-              予約、チケットと会員プラン、お会計、カルテ、声かけ、スタッフの管理まで、ばらばらだった道具をひとつにまとめ、AI専属コンサルが『いま誰に、何をするか』を教えてくれます。
+              理由は、新規の先にあるかもしれません。一度来てくださった方が2回目に来てくださったか、最近来なくなった方が誰かは、記録がなければ見えなくなります。{''}
+              Finemeは、外見磨きの専門店のリピーターづくりを仕組み化する運営システムです。予約、チケットと会員プラン、お会計、カルテ、声かけ、スタッフの管理まで、ばらばらだった道具をひとつにまとめ、AI専属コンサルが『いま誰に、何をするか』を教えてくれます。
             </p>
             <div className="pj-cta-row pj-rise" style={{ '--d': '360ms' }}>
               <div className="pj-cta-main">
@@ -290,8 +290,6 @@ export default async function ProviderJoinPage(props) {
           </div>
         </div>
       </section>
-
-      <MonitorCampaign refCode={typeof ref === 'string' ? ref : null} />
 
       <div className="pj-marquee" aria-hidden="true">
         <div className="pj-marquee-track">
@@ -315,7 +313,7 @@ export default async function ProviderJoinPage(props) {
         <div className="pj-container">
           <div className="pj-eyebrow" data-reveal>Problem</div>
           <h2 className="pj-h2" data-reveal>こんなこと、ありませんか？</h2>
-          <p className="pj-sec-lead" data-reveal>新しいお客様を呼ぶことより先に、いま通っているお客様と、毎日の業務で困っていることはありませんか。</p>
+          <p className="pj-sec-lead" data-reveal>新規のお客様を呼ぶ努力を続けていても、売上が伸び悩むことはありませんか。理由は、新規の先にあるかもしれません。</p>
           <div className="pj-problem-grid">
             {PROBLEMS.map((x, i) => (
               <div key={x.h} className="pj-problem" data-reveal style={{ '--d': `${i * 90}ms` }}>
@@ -368,12 +366,14 @@ export default async function ProviderJoinPage(props) {
         </div>
       </section>
 
+      <MonitorCampaign refCode={typeof ref === 'string' ? ref : null} />
+
       {/* ⑥ 解決策 */}
       <section className="pj-dark pj-contour" id="tools">
         <div className="pj-container">
           <div className="pj-eyebrow" data-reveal>Solution</div>
           <h2 className="pj-h2" data-reveal>お客様が戻ってくる仕組みと、<br className="pj-br-pc" />そのための時間を、同時につくる</h2>
-          <p className="pj-sec-lead" data-reveal>新しいお客様がいなくても、申し込んだその日から使えます。最初の質問に答えると、お店に合う機能だけがONの状態で始まります。</p>
+          <p className="pj-sec-lead" data-reveal>いま通ってくださっているお客様の記録から、申し込んだその日から使えます。最初の質問に答えると、お店に合う機能だけがONの状態で始まります。</p>
 
           <div className="pj-journey" data-reveal>
             <div className="pj-journey-title">お客様1人に、Finemeが自動でしていること</div>
@@ -697,7 +697,7 @@ export default async function ProviderJoinPage(props) {
             <div className="pj-panel pj-panel-yes" data-reveal>
               <h3>Finemeに向いている</h3>
               <ul className="pj-checks">
-                <li>今のお客様との関係をもっと大事にしたい</li>
+                <li>新規を頑張っているのに、売上が伸び悩んでいる</li>
                 <li>回数券・会員・次の予約で、通い続けてもらう商売をしている</li>
                 <li>予約・お金・顧客・スタッフの管理を1か所にまとめたい</li>
                 <li>自分の仕事に誇りがあり、選ばれる理由を言葉にしたい</li>
