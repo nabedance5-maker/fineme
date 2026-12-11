@@ -12,7 +12,11 @@ export async function POST(request) {
   if (!provider) return Response.json({ error: 'ログインしてください' }, { status: 401 });
   if (!process.env.LINE_LOGIN_CHANNEL_ID) return Response.json({ error: 'LINE連携の設定がありません' }, { status: 500 });
   const state = signState({ provider_id: provider.id });
-  return Response.json({ url: lineAuthorizeUrl({ redirectUri: 'https://fineme.me/api/provider/line-callback', state }) });
+  // Callback URL は LINE Developers に登録済みの /api/auth/line-callback に相乗りする
+  // （2026-12-11 店舗指摘：専用の /api/provider/line-callback は未登録で、認可画面で
+  //  Invalid redirect_uri になり「正常に処理できませんでした」で連携できなかった。
+  //  マイページ連携で起きたのと同じ問題。state.provider_id で分岐する）
+  return Response.json({ url: lineAuthorizeUrl({ redirectUri: 'https://fineme.me/api/auth/line-callback', state }) });
 }
 
 // 古い画面からの GET ?provider_id= はもう受け付けない
