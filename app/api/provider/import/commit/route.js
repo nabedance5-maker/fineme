@@ -3,7 +3,9 @@
 // extras：どこにも割り振れなかった列。お客様のメモ・予約のメモに「見出し：値」で残す（2026-11-26）
 // お店が確認した割り振り（mapping：Finemeの項目→列番号）で、CSVの行を取り込む（2026-10-30）。
 // 画面から300行ずつ送られる。AIはここでは使わない（割り振りどおりに機械的に入れる）。
-// 同じCSVを2回取り込んでも増えないよう、顧客は電話・メール・氏名、予約は日時と名前、シフト・打刻は同じ時刻で重複を飛ばす。
+// 同じCSVを2回取り込んでも増えないよう、顧客は電話・メール（氏名だけの一致は連絡先が矛盾しない場合のみ）、
+// 予約は日時と名前、シフト・打刻は同じ時刻で重複を飛ばす。同姓同名の別人と混ざらないよう、
+// 電話・メールが既存と食い違う行は新規作成し、その内訳を件数で返す（2026-12-11 第1段）。
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 import { getSupabase } from '@/lib/supabase';
@@ -11,7 +13,7 @@ import { memberAuth } from '@/lib/provider-members';
 import { withAudit } from '@/lib/activity-log';
 import { planAllows } from '@/lib/feature-flags';
 import { ensureManualLinked } from '@/lib/customer-accounts';
-import { IMPORT_TYPES, IMPORT_CHUNK, MAX_EXTRA_COLUMNS, EXTRA_TARGETS, missingRequired, pick, extraLines, normDate, normTime, normDateTime, normPhone, normEmail, normInt, normGender, splitName, resolveName, normStatus } from '@/lib/import-schema';
+import { IMPORT_TYPES, IMPORT_CHUNK, MAX_EXTRA_COLUMNS, EXTRA_TARGETS, missingRequired, pick, extraLines, normDate, normTime, normDateTime, normPhone, normEmail, normInt, normIntDetail, normDuration, normGender, splitName, resolveName, normStatus, createCustomerIndex } from '@/lib/import-schema';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 const BY = 'CSVの取り込み';
@@ -19,30 +21,33 @@ const PLAN_KEY = { tickets: 'customer_packages', shifts: 'shift_management', att
 const jstToday = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
 const squash = s => String(s || '').replace(/[\s　]+/g, '');
 
-// このお店のお客様（基本情報・お店で登録したお客様）を、電話・メール・氏名で探せるようにする
+// このお店のお客様（基本情報・お店で登録したお客様）を、電話・メール・氏名で探せるようにする。
+// 照合の規則は lib/import-schema.js の createCustomerIndex（同姓同名の安全化）
 async function customerIndex(pid) {
   const [{ data: profs }, { data: manual }] = await Promise.all([
     supabase.from('provider_customer_profiles').select('user_id, manual_customer_id, last_name, first_name, phone, email').eq('provider_id', pid).limit(50000),
     supabase.from('provider_manual_customers').select('id, display_name, linked_user_id').eq('provider_id', pid).limit(50000),
   ]);
-  const byPhone = new Map(), byEmail = new Map(), byName = new Map();
-  const add = (map, k, v) => { if (!k) return; map.set(k, map.has(k) && map.get(k).key !== v.key ? { ambiguous: true } : v); };
+  const idx = createCustomerIndex();
   const linkedOf = Object.fromEntries((manual || []).filter(m => m.linked_user_id).map(m => [m.id, m.linked_user_id]));
   (profs || []).forEach(p => {
     const lu = p.manual_customer_id ? linkedOf[p.manual_customer_id] : null; // 紐付け済みは会員として扱う
     const ref = lu ? { user_id: lu, key: `u:${lu}` } : p.manual_customer_id ? { manual_id: p.manual_customer_id, key: `m:${p.manual_customer_id}` } : { user_id: p.user_id, key: `u:${p.user_id}` };
-    add(byPhone, normPhone(p.phone), ref); add(byEmail, normEmail(p.email), ref); add(byName, squash(`${p.last_name || ''}${p.first_name || ''}`), ref);
+    idx.addRecord(ref, { names: [`${p.last_name || ''}${p.first_name || ''}`], phones: [p.phone], emails: [p.email] });
   });
-  (manual || []).forEach(m => add(byName, squash(m.display_name), m.linked_user_id ? { user_id: m.linked_user_id, key: `u:${m.linked_user_id}` } : { manual_id: m.id, key: `m:${m.id}` }));
-  const find = ({ phone, email, name }) => {
-    for (const [map, k] of [[byEmail, normEmail(email)], [byPhone, normPhone(phone)], [byName, squash(name)]]) {
-      const hit = k && map.get(k);
-      if (hit && !hit.ambiguous) return hit;
-    }
-    return null;
-  };
-  const remember = (ref, { phone, email, name }) => { add(byPhone, normPhone(phone), ref); add(byEmail, normEmail(email), ref); add(byName, squash(name), ref); };
-  return { find, remember };
+  (manual || []).forEach(m => idx.addRecord(
+    m.linked_user_id ? { user_id: m.linked_user_id, key: `u:${m.linked_user_id}` } : { manual_id: m.id, key: `m:${m.id}` },
+    { names: [m.display_name] },
+  ));
+  return idx;
+}
+
+// 照合の内訳を数える（結果画面で「どう統合したか／なぜ新規作成したか」を明示するため）
+function countMatch(counts, result) {
+  const key = result.ref
+    ? { email: 'merged_by_email', phone: 'merged_by_phone', name: 'merged_by_name', name_only: 'merged_by_name_only' }[result.via]
+    : { name_only: 'created_name_only', name_conflict: 'created_name_conflict', ambiguous: 'created_ambiguous' }[result.reason];
+  if (key) counts[key] = (counts[key] || 0) + 1;
 }
 
 async function createCustomer(pid, idx, c) {
@@ -51,9 +56,9 @@ async function createCustomer(pid, idx, c) {
   if (error) throw new Error(error.message);
   const prof = Object.fromEntries(Object.entries({
     last_name: ln, first_name: fn, last_name_kana: c.last_name_kana, first_name_kana: c.first_name_kana,
-    phone: normPhone(c.phone), email: normEmail(c.email), gender: c.gender ? normGender(c.gender) : null, birthday: c.birthday ? normDate(c.birthday) : null,
+    phone: normPhone(c.phone), email: normEmail(c.email), gender: c.gender ? normGender(c.gender) : null, birthday: c.birthday ? normDate(c.birthday, { birthday: true }) : null,
     postal_code: c.postal_code, prefecture: c.prefecture, city: c.city, address1: c.address1, address2: c.address2,
-    emergency_name: c.emergency_name, emergency_phone: c.emergency_phone,
+    emergency_name: c.emergency_name, emergency_phone: normPhone(c.emergency_phone),
   }).filter(([, v]) => v));
   if (Object.keys(prof).length) await supabase.from('provider_customer_profiles').insert({ provider_id: pid, manual_customer_id: mc.id, ...prof, updated_by: BY });
   const ref = { manual_id: mc.id, key: `m:${mc.id}` };
@@ -68,8 +73,12 @@ function customerOf(x) {
 }
 
 async function resolveCustomer(pid, idx, c, counts) {
-  const hit = idx.find(c);
-  if (hit) return hit;
+  // 予約・来店履歴・回数券・会員プランの行は、電話・メールが無くても氏名が一致するお客様が
+  // 1人だけならその方に付ける（顧客の行とは分ける。件数は merged_by_name_only で結果に明示する）。
+  // 電話・メールが既存と食い違う場合と、同姓同名が複数いて曖昧な場合は新規作成する。
+  const result = idx.find(c, { allowNameOnly: true });
+  countMatch(counts, result);
+  if (result.ref) { idx.fillContact(result.ref, c); return result.ref; }
   counts.customers_created = (counts.customers_created || 0) + 1;
   return createCustomer(pid, idx, c);
 }
@@ -126,14 +135,16 @@ async function __POST(request) {
       if (!c.name && !c.last_name && !c.first_name) { fail(i, '名前がありません'); continue; }
       c.memo = [c.memo, c.member_number && `前のサービスの会員番号：${c.member_number}`, c.registered_at && `前のサービスでの登録日：${normDate(c.registered_at) || c.registered_at}`, extraOf(row)].filter(Boolean).join('\n');
       const { last: ln, first: fn, full: name } = resolveName({ name: c.name, last: c.last_name, first: c.first_name });
-      const hit = idx.find({ phone: c.phone, email: c.email, name });
+      // 顧客の行は、氏名だけの一致（電話もメールも無い行）では統合せず新規作成する（安全側）
+      const result = idx.find({ phone: c.phone, email: c.email, name });
+      const hit = result.ref;
       try {
-        if (!hit) { await createCustomer(pid, idx, c); counts.created++; continue; }
+        if (!hit) { await createCustomer(pid, idx, c); counts.created++; countMatch(counts, result); continue; }
         // 既にいるお客様は、空いている項目だけ埋める（Finemeで入れた情報は上書きしない）
         const col = hit.manual_id && !hit.user_id ? 'manual_customer_id' : 'user_id';
         const id = col === 'manual_customer_id' ? hit.manual_id : hit.user_id;
         const { data: cur } = await supabase.from('provider_customer_profiles').select('*').eq('provider_id', pid).eq(col, id).maybeSingle();
-        const next = Object.fromEntries(Object.entries({ last_name: ln, first_name: fn, last_name_kana: c.last_name_kana, first_name_kana: c.first_name_kana, phone: normPhone(c.phone), email: normEmail(c.email), gender: c.gender ? normGender(c.gender) : null, birthday: c.birthday ? normDate(c.birthday) : null, postal_code: c.postal_code, prefecture: c.prefecture, city: c.city, address1: c.address1, address2: c.address2, emergency_name: c.emergency_name, emergency_phone: c.emergency_phone }).filter(([k, v]) => v && !cur?.[k]));
+        const next = Object.fromEntries(Object.entries({ last_name: ln, first_name: fn, last_name_kana: c.last_name_kana, first_name_kana: c.first_name_kana, phone: normPhone(c.phone), email: normEmail(c.email), gender: c.gender ? normGender(c.gender) : null, birthday: c.birthday ? normDate(c.birthday, { birthday: true }) : null, postal_code: c.postal_code, prefecture: c.prefecture, city: c.city, address1: c.address1, address2: c.address2, emergency_name: c.emergency_name, emergency_phone: normPhone(c.emergency_phone) }).filter(([k, v]) => v && !cur?.[k]));
         if (cur && Object.keys(next).length) await supabase.from('provider_customer_profiles').update({ ...next, updated_by: BY, updated_at: new Date().toISOString() }).eq('id', cur.id);
         else if (!cur) await supabase.from('provider_customer_profiles').insert({ provider_id: pid, [col]: id, ...next, updated_by: BY });
         if (c.memo && hit.user_id && !hit.manual_id) {
@@ -144,7 +155,9 @@ async function __POST(request) {
           const { data: m } = await supabase.from('provider_manual_customers').select('memo').eq('id', hit.manual_id).single();
           if (!String(m?.memo || '').includes(c.memo)) await supabase.from('provider_manual_customers').update({ memo: [m?.memo, c.memo].filter(Boolean).join('\n') }).eq('id', hit.manual_id);
         }
+        idx.fillContact(hit, c);
         counts.updated++;
+        countMatch(counts, result);
       } catch (e) { fail(i, e.message); }
     }
   }
@@ -181,6 +194,7 @@ async function __POST(request) {
           price: r.price ? normInt(r.price) : null,
         });
         if (error) { fail(i, error.message); continue; }
+        if (r.price && normIntDetail(r.price).wasRange) counts.range_price_lower = (counts.range_price_lower || 0) + 1;
         counts.created++;
       } catch (e) { fail(i, e.message); }
     }
@@ -232,6 +246,7 @@ async function __POST(request) {
           if (String(cur?.note || '').includes(line)) { counts.skipped++; continue; }
           await supabase.from('provider_customer_notes').upsert({ provider_id: pid, user_id: cust.user_id, note: [cur?.note, line].filter(Boolean).join('\n'), updated_at: new Date().toISOString() }, { onConflict: 'provider_id,user_id' });
         }
+        if (m.monthly_fee && normIntDetail(m.monthly_fee).wasRange) counts.range_price_lower = (counts.range_price_lower || 0) + 1;
         counts.created++;
       } catch (e) { fail(i, e.message); }
     }
@@ -245,17 +260,19 @@ async function __POST(request) {
     for (const [i, row] of rows.entries()) {
       const m = pick(row, body.mapping);
       const name = String(m.name || '').trim().slice(0, 80);
-      const price = normInt(m.price);
+      const priceDetail = normIntDetail(m.price);
+      const price = priceDetail.value;
       if (!name) { fail(i, 'メニュー名がありません'); continue; }
       if (price === null || price < 0) { fail(i, '料金が読めません'); continue; }
       if (names.has(squash(name))) { counts.skipped++; continue; }
-      const minutes = m.duration ? normInt(m.duration) : null;
+      const minutes = m.duration ? normDuration(m.duration) : null;
       const { error } = await supabase.from('provider_services').insert({
         provider_id: pid, name, price, description: m.description ? String(m.description).slice(0, 1000) : null,
         category: m.category ? String(m.category).slice(0, 40) : null,
         duration: minutes ? `${minutes}分` : null, duration_minutes: minutes && minutes > 0 && minutes <= 1440 ? minutes : null, sort_order: order++,
       });
       if (error) { fail(i, error.message); continue; }
+      if (priceDetail.wasRange) counts.range_price_lower = (counts.range_price_lower || 0) + 1;
       names.add(squash(name));
       counts.created++;
     }
