@@ -13,6 +13,14 @@ export async function GET(request) {
   const errorParam = searchParams.get('error');
 
   if (errorParam) {
+    // 連携モード（店舗・マイページ・スタッフ）でキャンセル等になった時は、元の画面へ戻す。
+    // 以前は一律 /login に飛ばしていたため、連携の途中なのか分からなかった（2026-12-11）
+    const st = stateParam ? verifyState(stateParam) : null;
+    if (st && !st.expired) {
+      if (st.provider_id) return Response.redirect(`${BASE_URL}/provider/dashboard?line_error=cancelled`);
+      if (st.link_user_id) return Response.redirect(`${BASE_URL}/mypage/profile?line_error=cancelled`);
+      if (st.link_staff_token) return Response.redirect(`${BASE_URL}/staff-shift/${encodeURIComponent(st.link_staff_token)}?line_error=cancelled`);
+    }
     return Response.redirect(`${BASE_URL}/login?line_error=${encodeURIComponent(errorParam)}`);
   }
   if (!code || !stateParam) {
@@ -84,6 +92,22 @@ export async function GET(request) {
       .maybeSingle();
     if (staffErr || !staffRow) return Response.redirect(`${back}?line_error=save_failed`);
     return Response.redirect(`${back}?line_connected=1`);
+  }
+
+  // 店舗のLINE通知連携（state.provider_id）。専用Callback URL未登録で認可画面で弾かれていたため、
+  // 登録済みのこのURLに相乗りさせる（2026-12-11 店舗指摘）
+  if (stateData.provider_id) {
+    const { data: provRow, error: provError } = await supabase
+      .from('providers')
+      .update({ line_user_id: lineUserId })
+      .eq('id', stateData.provider_id)
+      .select('id')
+      .maybeSingle();
+    if (provError || !provRow) {
+      console.error('[line-callback] provider link error:', provError);
+      return Response.redirect(`${BASE_URL}/provider/dashboard?line_error=db_update_failed`);
+    }
+    return Response.redirect(`${BASE_URL}/provider/dashboard?line_connected=1`);
   }
 
   if (stateData.link_user_id) {

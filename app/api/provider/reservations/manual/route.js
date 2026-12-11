@@ -29,7 +29,7 @@ async function __POST(request) {
   if (!provider) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
   const body = await request.json().catch(() => ({}));
-  const { date, time, end_time, user_name, user_contact, staff_id, resource_id, note, user_id, service_id, package_id } = body;
+  const { date, time, end_time, user_name, user_contact, staff_id, resource_id, note, user_id, service_id, package_id, allow_outside_hours } = body;
 
   if (!date || !time || !user_name) {
     return Response.json({ error: '日時とお客様名は必須です' }, { status: 400 });
@@ -73,8 +73,8 @@ async function __POST(request) {
   // 予約カレンダーの追加画面はメニューを選ぶと終了時刻を送らない。接客の引き出しの次回予約は、メニューを選んでも長さを変えられる（2026-12-03）
   const endTime = /^\d{2}:\d{2}$/.test(String(end_time || '')) ? end_time : addMinutes(time, svc?.duration_minutes || 60);
   // シフト・他の予約・部屋・同じお客様の重なりを確かめ、必要なら空いている担当・部屋を割り当てる（2026-11-10 渡邉報告）
-  const chk = await checkStoreBooking(supabase, provider, { date, startTime: time, endTime, staffId: staff_id || null, resourceId: resource_id || null, serviceId: svc?.id || null, userId: user_id || null, userName: user_name, userContact: user_contact });
-  if (!chk.ok) return Response.json({ error: chk.error }, { status: 409 });
+  const chk = await checkStoreBooking(supabase, provider, { date, startTime: time, endTime, staffId: staff_id || null, resourceId: resource_id || null, serviceId: svc?.id || null, userId: user_id || null, userName: user_name, userContact: user_contact, allowOutsideHours: !!allow_outside_hours });
+  if (!chk.ok) return Response.json({ error: chk.error, code: chk.code || null }, { status: 409 });
 
   const insertPayload = {
     provider_id: provider.id,

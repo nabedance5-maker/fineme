@@ -15776,15 +15776,26 @@ export default function ProviderDashboardPage() {
           service_id: manualServiceEl?.value || null,
           package_id: manualTicketField?.style.display !== 'none' ? (manualTicketEl?.value || null) : null,
         };
-        const res = await fetch('/api/provider/reservations/manual', {
+        let res = await fetch('/api/provider/reservations/manual', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...authHeadersCal() },
           body: JSON.stringify(body),
         });
+        // 営業日・営業時間の外は、確認してから入れる（2026-12-11 店舗指摘）
+        if (!res.ok) {
+          const e = await res.clone().json().catch(() => ({}));
+          if (e.code === 'outside_hours' && confirm(e.error)) {
+            res = await fetch('/api/provider/reservations/manual', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', ...authHeadersCal() },
+              body: JSON.stringify({ ...body, allow_outside_hours: true }),
+            });
+          }
+        }
         manualSaveBtn.disabled = false;
         if (!res.ok) {
           const e = await res.json().catch(() => ({}));
-          if (manualMsgEl) { manualMsgEl.style.color = '#ef4444'; manualMsgEl.textContent = e.error || '保存に失敗しました'; }
+          if (manualMsgEl) { manualMsgEl.style.color = '#ef4444'; manualMsgEl.textContent = e.code === 'outside_hours' ? '営業時間外のため、予約を入れませんでした' : (e.error || '保存に失敗しました'); }
           return;
         }
         if (manualModalEl) manualModalEl.style.display = 'none';
@@ -15971,8 +15982,15 @@ export default function ProviderDashboardPage() {
         const panel = k => root.querySelector(`[data-cal-panel="${k}"]`);
         const toggle = k => { ['reschedule', 'cancel'].forEach(x => { const p = panel(x); if (p) p.style.display = x === k && p.style.display === 'none' ? 'block' : 'none'; }); };
         const patch = async (body) => {
-          const res = await fetch(`/api/reservations/${reservationId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeadersCal() }, body: JSON.stringify(body) });
-          if (!res.ok) { const e = await res.json().catch(() => ({})); showToast(e.error || 'できませんでした'); return false; }
+          let res = await fetch(`/api/reservations/${reservationId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeadersCal() }, body: JSON.stringify(body) });
+          if (!res.ok) {
+            const e = await res.clone().json().catch(() => ({}));
+            // 営業日・営業時間の外への変更は、確認してから行う（2026-12-11 店舗指摘）
+            if (e.code === 'outside_hours' && confirm(e.error)) {
+              res = await fetch(`/api/reservations/${reservationId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...authHeadersCal() }, body: JSON.stringify({ ...body, allow_outside_hours: true }) });
+            }
+          }
+          if (!res.ok) { const e = await res.json().catch(() => ({})); showToast(e.code === 'outside_hours' ? '営業時間外のため、変更しませんでした' : (e.error || 'できませんでした')); return false; }
           return true;
         };
         root.querySelectorAll('[data-cal-act]').forEach(btn => btn.addEventListener('click', async () => {
@@ -18064,16 +18082,27 @@ export default function ProviderDashboardPage() {
           if (!date || !time || !end) { msg.textContent = '日付と時間を入れてください'; return; }
           if (end <= time) { msg.style.color = '#ef4444'; msg.textContent = '終わりの時刻を、始まりより後にしてください'; return; }
           btn.disabled = true; msg.textContent = '予約中…';
-          const res = await fetch('/api/provider/reservations/manual', {
+          const bookBody = {
+            date, time, end_time: end, user_name: it.customer_name, user_contact: it.user_contact, user_id: it.user_id, note: '会計時に次回予約',
+            staff_id: staffEl?.value || null, service_id: svcEl?.value || null, package_id: ticketEl?.value || null,
+          };
+          let res = await fetch('/api/provider/reservations/manual', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...authSm() },
-            body: JSON.stringify({
-              date, time, end_time: end, user_name: it.customer_name, user_contact: it.user_contact, user_id: it.user_id, note: '会計時に次回予約',
-              staff_id: staffEl?.value || null, service_id: svcEl?.value || null, package_id: ticketEl?.value || null,
-            }),
+            body: JSON.stringify(bookBody),
           });
+          if (!res.ok) {
+            const er = await res.clone().json().catch(() => ({}));
+            if (er.code === 'outside_hours' && confirm(er.error)) {
+              res = await fetch('/api/provider/reservations/manual', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...authSm() },
+                body: JSON.stringify({ ...bookBody, allow_outside_hours: true }),
+              });
+            }
+          }
           btn.disabled = false;
-          if (!res.ok) { const er = await res.json().catch(() => ({})); msg.style.color = '#ef4444'; msg.textContent = er.error || '予約できませんでした'; return; }
+          if (!res.ok) { const er = await res.json().catch(() => ({})); msg.style.color = '#ef4444'; msg.textContent = er.code === 'outside_hours' ? '営業時間外のため、予約を入れませんでした' : (er.error || '予約できませんでした'); return; }
           showToast(`${it.customer_name}様の次回予約を${md(date)} ${time}〜${end}に入れました`);
           window.__calReloadWeek?.();
           onBooked?.();

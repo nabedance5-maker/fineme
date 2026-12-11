@@ -68,8 +68,8 @@ async function __PATCH(request, context) {
       if (full.slot_id) { const { data: sl } = await db.from('provider_slots').select('start_time, end_time').eq('id', full.slot_id).maybeSingle(); if (sl) { const m = t => { const [h, mm] = String(t).split(':').map(Number); return h * 60 + (mm || 0); }; slotDur = { [full.slot_id]: m(sl.end_time) - m(sl.start_time) }; } }
       if (full.service_id) { const { data: sv } = await db.from('provider_services').select('id, duration_minutes').eq('id', full.service_id).maybeSingle(); if (sv) svcs = { [sv.id]: sv }; }
       const newEnd = addMinutes(nt, reservationMinutes(full, slotDur, svcs));
-      const chk = await checkStoreBooking(db, me, { date: nd, startTime: nt, endTime: newEnd, staffId: full.staff_id, resourceId: full.resource_id, serviceId: full.service_id, userId: full.user_id, userName: full.user_name, userContact: full.user_contact, excludeId: id });
-      if (!chk.ok) return Response.json({ error: chk.error }, { status: 409 });
+      const chk = await checkStoreBooking(db, me, { date: nd, startTime: nt, endTime: newEnd, staffId: full.staff_id, resourceId: full.resource_id, serviceId: full.service_id, userId: full.user_id, userName: full.user_name, userContact: full.user_contact, excludeId: id, allowOutsideHours: !!body.allow_outside_hours });
+      if (!chk.ok) return Response.json({ error: chk.error, code: chk.code || null }, { status: 409 });
       // 予約日（カレンダーの読み込み範囲の基準）も揃える。即時予約の枠は元の時間のままになるため外して空ける（所要時間はメニューから）
       const { data, error } = await db.from('reservations').update({ confirmed_date: nd, confirmed_time: nt, reserved_date: nd, start_time: nt, end_time: newEnd, slot_id: null, staff_id: chk.staffId || full.staff_id, resource_id: chk.resourceId || full.resource_id }).eq('id', id).select().single();
       if (error) return Response.json({ error: error.message }, { status: 500 });

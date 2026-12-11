@@ -69,6 +69,8 @@ async function __PATCH(request, { params }) {
       const chk = await checkStoreBooking(supabase, provider, {
         date: r.confirmed_date || r.reserved_date, startTime: start, endTime: end,
         staffId: nextStaff, resourceId: nextRes, serviceId: r.service_id, excludeId: r.id,
+        // 日時は変えない操作なので、営業時間外の既存予約でも担当・部屋の変更は止めない
+        allowOutsideHours: true,
       });
       if (!chk.ok) return Response.json({ error: chk.error }, { status: 409 });
     }

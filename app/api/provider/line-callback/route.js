@@ -1,4 +1,10 @@
 // GET /api/provider/line-callback
+//
+// ⚠️ 2026-12-11 以降、通常フローではここに来ない。
+// このURLは LINE Developers の Callback URL に登録されておらず、
+// 店舗のLINE連携が Invalid redirect_uri で弾かれていた（「正常に処理できませんでした」）。
+// 連携は登録済みの /api/auth/line-callback に合流させている（state.provider_id で分岐）。
+// このルートは、Callback URL に本URLを登録している環境のための後方互換として残す。
 // LINE LoginのOAuthコールバック → user_id取得 → providersテーブルに保存
 import { getSupabase } from '@/lib/supabase';
 import { verifyState } from '@/lib/oauth-state';
@@ -15,11 +21,11 @@ export async function GET(request) {
 
   // LINEがエラーを返した場合（ユーザーがキャンセルなど）
   if (errorParam) {
-    return Response.redirect(`${SITE_URL}/pages/provider/index.html?line_error=cancelled`);
+    return Response.redirect(`${SITE_URL}/provider/dashboard?line_error=cancelled`);
   }
 
   if (!code || !state) {
-    return Response.redirect(`${SITE_URL}/pages/provider/index.html?line_error=invalid`);
+    return Response.redirect(`${SITE_URL}/provider/dashboard?line_error=invalid`);
   }
 
   // state の署名と期限を確かめ、provider_id を取り出す（lib/oauth-state.js。2026-11-11 セキュリティ点検：
@@ -27,7 +33,7 @@ export async function GET(request) {
   const decoded = verifyState(state);
   const providerId = decoded && !decoded.expired ? decoded.provider_id : null;
   if (!providerId) {
-    return Response.redirect(`${SITE_URL}/pages/provider/index.html?line_error=invalid_state`);
+    return Response.redirect(`${SITE_URL}/provider/dashboard?line_error=invalid_state`);
   }
 
   // LINE APIでアクセストークンを取得
@@ -57,7 +63,7 @@ export async function GET(request) {
     if (!lineUserId) throw new Error('no userId');
   } catch (e) {
     console.error('[line-callback]', e);
-    return Response.redirect(`${SITE_URL}/pages/provider/index.html?line_error=api_failed`);
+    return Response.redirect(`${SITE_URL}/provider/dashboard?line_error=api_failed`);
   }
 
   // Supabaseのproviderレコードを更新
@@ -68,9 +74,9 @@ export async function GET(request) {
 
   if (error) {
     console.error('[line-callback] supabase error', error);
-    return Response.redirect(`${SITE_URL}/pages/provider/index.html?line_error=db_failed`);
+    return Response.redirect(`${SITE_URL}/provider/dashboard?line_error=db_failed`);
   }
 
   // 成功 → ダッシュボードに戻る
-  return Response.redirect(`${SITE_URL}/pages/provider/index.html?line_connected=1`);
+  return Response.redirect(`${SITE_URL}/provider/dashboard?line_connected=1`);
 }
