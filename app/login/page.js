@@ -467,6 +467,9 @@ export default function LoginPage() {
                   </svg>
                   LINEでログイン
                 </a>
+                <p style={{ fontSize: '12px', color: T.muted, margin: '10px 0 0', lineHeight: 1.7 }}>
+                  メールアドレスで登録済みの方は、初回だけメールでログインし、マイページでLINEを連携してください。連携後は「LINEでログイン」でも同じアカウントに入れます。
+                </p>
               </>
             )}
 

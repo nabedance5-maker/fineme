@@ -124,11 +124,11 @@ export default function LineConnectPage(props) {
             <p>{providerName}の公式LINEと連携するには、先にFinemeにログインしてください。</p>
             <p><a className="btn" href={`/user/login?next=${encodeURIComponent(returnUrl ? `/l/${slug}?return=${encodeURIComponent(returnUrl)}` : `/l/${slug}`)}`}>ログインする</a></p>
             <p className="muted" style={{ fontSize: '13px' }}>ログイン後、このページに自動で戻ります。</p>
-            {/* 既にメールで登録済みの方が「LINEでログイン」を押すと、LINE専用の別アカウントができて
-                お店側の顧客表示に連携が反映されない（2026-12-12 店舗指摘）。先に注意を出す */}
+            {/* メール登録済みの方は、初回だけメールでログインして連携すると、以後はLINEログインでも
+                同じアカウントに入れる（2026-12-12 根本修正） */}
             <p className="muted" style={{ fontSize: '13px', lineHeight: 1.8 }}>
               すでにメールアドレスでFinemeに登録済みの方は、登録したメールアドレスとパスワードでログインしてください。
-              「LINEでログイン」を押すと別のアカウントが作られ、お店の顧客一覧に連携が反映されません。
+              ログイン後にマイページでLINEを連携すると、次回からは「LINEでログイン」でも同じアカウントに入れます。
             </p>
           </>
         )}

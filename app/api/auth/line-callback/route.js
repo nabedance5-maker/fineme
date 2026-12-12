@@ -2,6 +2,7 @@
 // LINE Login OAuth2.0 コールバック（ユーザー認証・新規登録共通）
 import { getSupabase } from '@/lib/supabase';
 import { verifyState } from '@/lib/oauth-state';
+import { lineOnlyEmail, resolveLineLoginAccount, checkLineLink } from '@/lib/line-account';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 // 戻り先・セッション確立ページは www に統一する（2026-12-12 店舗指摘：LINEでログインだけエラー）。
@@ -14,6 +15,57 @@ const BASE_URL = 'https://www.fineme.me';
 // LINE Developers に登録済みの Callback URL。認可リクエストとトークン交換で完全一致が必須のため、
 // 登録済みの apex のまま変えない（店舗連携がこのURLで成功している。変えると Invalid redirect_uri になる）
 const LINE_REDIRECT_URI = 'https://fineme.me/api/auth/line-callback';
+
+// profiles.line_user_id が一致するアカウントを、auth側のメールアドレス付きで集める
+async function accountsWithLine(lineUserId) {
+  const { data: rows } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('line_user_id', lineUserId)
+    .limit(10);
+  const accounts = [];
+  for (const row of rows || []) {
+    const { data: u } = await supabase.auth.admin.getUserById(row.id);
+    if (u?.user) accounts.push({ id: row.id, email: u.user.email || '' });
+  }
+  return accounts;
+}
+
+// LINE専用アカウント（別アカウントとして作られてしまった分）の記録を、
+// メールアカウント側へ寄せる。連携手続きでは「ログイン済み本人」と「LINE本人」の
+// 両方を確認できているため、同一人物として統合してよい。
+// 課金に直結する記録（月額プラン・回数券・カード等）は決済側と食い違わせないため移さない。
+// 失敗した項目はログに残し、連携自体は止めない。
+async function mergeLineOnlyAccount(fromId, toId) {
+  const move = async (label, fn) => {
+    try {
+      const { error } = await fn();
+      if (error) console.error(`[line-callback] merge ${label} failed:`, error.message);
+    } catch (e) {
+      console.error(`[line-callback] merge ${label} failed:`, e?.message);
+    }
+  };
+  // 店舗LINE連携：連携先に無い店舗分だけ移す（既にある店舗は連携先を優先）
+  await move('provider_customer_line_links', async () => {
+    const { data: src } = await supabase.from('provider_customer_line_links').select('provider_id, store_line_user_id, linked_at').eq('user_id', fromId);
+    if (!src?.length) return {};
+    const { data: dst } = await supabase.from('provider_customer_line_links').select('provider_id').eq('user_id', toId);
+    const have = new Set((dst || []).map(r => r.provider_id));
+    const rows = src.filter(r => !have.has(r.provider_id)).map(r => ({ ...r, user_id: toId }));
+    if (!rows.length) return {};
+    return supabase.from('provider_customer_line_links').insert(rows);
+  });
+  await move('reservations', () => supabase.from('reservations').update({ user_id: toId }).eq('user_id', fromId));
+  await move('user_service_logs', () => supabase.from('user_service_logs').update({ user_id: toId }).eq('user_id', fromId));
+  // 診断結果は1人1行（unique）のため、連携先に無い時だけ移す
+  await move('diagnosis_results', async () => {
+    const { data: dst } = await supabase.from('diagnosis_results').select('id').eq('user_id', toId).limit(1);
+    if (dst?.length) return {};
+    return supabase.from('diagnosis_results').update({ user_id: toId }).eq('user_id', fromId);
+  });
+  // 元アカウントのLINE紐付けを外し、今後のLINEログインが連携先に一意に決まるようにする
+  await move('profiles.line_user_id', () => supabase.from('profiles').update({ line_user_id: null, updated_at: new Date().toISOString() }).eq('id', fromId));
+}
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
@@ -135,43 +187,62 @@ export async function GET(request) {
   }
 
   if (stateData.link_user_id) {
-    const { error: linkError } = await supabase
+    // 他の実メールアカウントに連携済みのLINEは奪えない（同一LINE＝1アカウントに一意化する）
+    const existing = await accountsWithLine(lineUserId);
+    const check = checkLineLink(existing, stateData.link_user_id, lineUserId);
+    if (!check.ok) {
+      console.error('[line-callback] link conflict: LINE already linked to another account');
+      return Response.redirect(`${BASE_URL}/mypage/profile?line_error=account_conflict`);
+    }
+    let { data: linkedRow, error: linkError } = await supabase
       .from('profiles')
       .update({ line_user_id: lineUserId, updated_at: new Date().toISOString() })
-      .eq('id', stateData.link_user_id);
+      .eq('id', stateData.link_user_id)
+      .select('id')
+      .maybeSingle();
+    if (!linkError && !linkedRow) {
+      ({ error: linkError } = await supabase
+        .from('profiles')
+        .insert({ id: stateData.link_user_id, line_user_id: lineUserId, display_name: lineDisplayName, updated_at: new Date().toISOString() }));
+    }
     if (linkError) {
       console.error('[line-callback] link error:', linkError);
       return Response.redirect(`${BASE_URL}/mypage/profile?line_error=db_update_failed`);
+    }
+    // 別アカウントとして作られていたLINE専用アカウントの記録をこちらへ寄せる
+    for (const src of check.mergeFrom.filter(a => String(a.email || '').toLowerCase() === lineOnlyEmail(lineUserId))) {
+      await mergeLineOnlyAccount(src.id, stateData.link_user_id);
     }
     return Response.redirect(`${BASE_URL}/mypage/profile?line_connected=1`);
   }
 
   // LINE ユーザー専用メールアドレス（Supabase auth の識別子として使用）。
   // Supabase はメールアドレスを小文字で保存するため、照合も小文字で行う
-  // （LINE の userId は "U..." と大文字で始まり、厳密一致では既存の人が必ず見つからなかった。
-  //  2026-11-24 実地確認で /login?line_error=user_lookup_failed が出た原因の1つ）。
-  const lineEmail = `line_${lineUserId}@line.fineme.me`.toLowerCase();
+  const lineEmail = lineOnlyEmail(lineUserId);
 
-  // 既存ユーザーを検索、なければ作成
+  // 入るアカウントを決める（lib/line-account.js）。
+  // マイページでLINEを連携したメールアカウントがあれば、そちらに入る。
+  // 連携はログイン済み本人のBearer＋署名state＋LINE認可で成立しており、
+  // 同一人物の確認が取れているため（2026-12-12 根本修正。以前はLINE専用アカウントにしか
+  // 入れず、メール登録済みの人が別アカウントになって店舗連携が反映されなかった）。
   let userId;
+  let loginEmail = lineEmail;
   try {
-    // LINE でログインした時に入るのは、その LINE 専用のアカウント（lineEmail）だけ。
-    // マイページで LINE を連携したメールのアカウントには入れない：連携の手続きを他人に踏ませると
-    // その人の LINE が別のアカウントに結びつき、LINE ログインで他人のアカウントへ入らせる
-    // （ログインの取り違え）ことができてしまうため（2026-11-25 判断）。
-    //
-    // 以前は profiles を line_user_id で maybeSingle() 検索していたが、同じ LINE が複数の
-    // アカウントに入っていると（LINE専用＋メールのアカウントへ連携）2件で失敗し、さらにメールの
-    // 大文字・小文字の違いで既存の LINE 専用アカウントも見つからず user_lookup_failed になっていた。
-    // ここでは line_user_id の持ち主の中から、メールアドレスが lineEmail のものだけを選ぶ。
-    const { data: linked } = await supabase
-      .from('profiles')
-      .select('id')
-      .eq('line_user_id', lineUserId)
-      .limit(10);
-    for (const row of linked || []) {
-      const { data: u } = await supabase.auth.admin.getUserById(row.id);
-      if (String(u?.user?.email || '').toLowerCase() === lineEmail) { userId = row.id; break; }
+    const accounts = await accountsWithLine(lineUserId);
+    const resolved = resolveLineLoginAccount(accounts, lineUserId);
+    if (resolved.kind === 'conflict') {
+      console.error('[line-callback] LINE linked to multiple email accounts');
+      return Response.redirect(`${BASE_URL}/login?line_error=account_conflict`);
+    }
+    if (resolved.account) {
+      userId = resolved.account.id;
+      loginEmail = resolved.account.email;
+      // LINE専用アカウントが別に残っていたら、記録をこちらへ寄せて一意化する
+      if (resolved.kind === 'linked') {
+        for (const src of resolved.lineOnlyAccounts) {
+          if (src.id !== userId) await mergeLineOnlyAccount(src.id, userId);
+        }
+      }
     }
 
     if (!userId) {
@@ -200,14 +271,12 @@ export async function GET(request) {
         userId = found.id;
       } else {
         userId = newUser.user.id;
-        // profiles に line_user_id を保存
         await supabase
           .from('profiles')
           .upsert({ id: userId, line_user_id: lineUserId, display_name: lineDisplayName, updated_at: new Date().toISOString() }, { onConflict: 'id' });
       }
     }
 
-    // 既存ユーザーにも line_user_id が未セットなら更新
     if (userId) {
       await supabase
         .from('profiles')
@@ -229,7 +298,7 @@ export async function GET(request) {
   try {
     const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
       type: 'magiclink',
-      email: lineEmail,
+      email: loginEmail,
       options: { redirectTo },
     });
     if (linkError || !linkData?.properties?.action_link) throw new Error(`link_error:${linkError?.message || 'no_action_link'}`);
