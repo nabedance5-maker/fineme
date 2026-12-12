@@ -256,6 +256,7 @@ export default function MypageProfilePage() {
             window.history.replaceState({}, '', '/mypage/profile');
           } else if (params.get('line_error')) {
             setLineMsg({
+              account_conflict: 'このLINEアカウントは、別のFinemeアカウントと連携済みのため連携できませんでした。連携したアカウントでログインして確認してください。',
               cancelled: 'LINE連携がキャンセルされました。続ける場合は、もう一度「LINEで連携する」を押してください。',
               state_expired: '連携の受付時間（30分）が過ぎました。もう一度「LINEで連携する」を押してください。',
               retry: 'もう一度「LINEで連携する」を押してください。',
@@ -482,7 +483,7 @@ export default function MypageProfilePage() {
               <div style={{ borderTop: '1px solid rgba(232,228,220,0.15)', paddingTop: '20px', marginTop: '4px' }}>
                 <p style={{ fontSize: '13px', fontWeight: 700, color: 'rgba(232,228,220,0.75)', margin: '0 0 6px' }}>LINE 連携</p>
                 <p style={{ fontSize: '12px', color: 'rgba(232,228,220,0.55)', margin: '0 0 14px' }}>
-                  連携すると、New Me Log の「そろそろの時期」や予約リマインドがLINEで届きます。
+                  連携すると、New Me Log の「そろそろの時期」や予約リマインドがLINEで届きます。連携後は「LINEでログイン」でも、このアカウントに入れます。
                   <br />
                   <span style={{ color: 'rgba(232,228,220,0.4)' }}>連携時に Fineme公式アカウントの友だち追加もあわせて行われます</span>
                 </p>
