@@ -23,7 +23,7 @@ export async function GET(request) {
 
   const { data, error } = await supabase
     .from('service_packages')
-    .select('id, name, total_sessions, price, validity_days, expires_on, active, created_at, package_type, combo_ticket_sessions, recurring_sessions, ticket_id')
+    .select('*')
     .eq('provider_id', provider.id)
     .order('created_at', { ascending: false });
 
@@ -38,7 +38,7 @@ async function __POST(request) {
   if (!provider) return Response.json({ error: 'Unauthorized' }, { status: 401 });
   { const locked = planLockedResponse(provider, 'customer_packages'); if (locked) return locked; }
 
-  const { name, total_sessions, price, validity_days, expires_on, package_type, combo_ticket_sessions, recurring_sessions, ticket_id } = await request.json().catch(() => ({}));
+  const { name, total_sessions, price, validity_days, expires_on, package_type, combo_ticket_sessions, recurring_sessions, ticket_id, members_only } = await request.json().catch(() => ({}));
   if (!name?.trim()) return Response.json({ error: 'nameは必須です' }, { status: 400 });
   // 回数券＝チケットが付く商品（でお要望 2026-10-22）。付くチケットを選んでいなければ、同じ名前のチケットを作る
   let ticketId = null;
@@ -93,11 +93,18 @@ async function __POST(request) {
       combo_ticket_sessions: type === 'combo' ? comboSessions : null,
       recurring_sessions: type === 'subscription' ? recurringSessions : null,
       ticket_id: ticketId,
+      // プラン契約者限定（2026-12-12 店舗指摘）。カラム未適用のDBでは付けない
+      ...(members_only ? { members_only: true } : {}),
     })
     .select()
     .single();
 
-  if (error) return Response.json({ error: error.message }, { status: 500 });
+  if (error) {
+    if (members_only && (error.code === '42703' || error.code === 'PGRST204')) {
+      return Response.json({ error: '「プラン契約者限定」の設定はまだ準備中です。運営にお問い合わせください' }, { status: 503 });
+    }
+    return Response.json({ error: error.message }, { status: 500 });
+  }
   return Response.json(data);
 }
 
