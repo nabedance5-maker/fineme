@@ -4,7 +4,16 @@ import { getSupabase } from '@/lib/supabase';
 import { verifyState } from '@/lib/oauth-state';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
-const BASE_URL = 'https://fineme.me';
+// 戻り先・セッション確立ページは www に統一する（2026-12-12 店舗指摘：LINEでログインだけエラー）。
+// 以前はここだけ apex（fineme.me）で、Supabase の magic link の戻り先（redirectTo）も apex だった。
+// メール登録・パスワード再設定の戻り先は www で統一されており、Supabase 側の許可リストも www 前提のため、
+// apex の redirectTo は許可外として Site URL に差し替えられ、セッション確立ページに着かず
+// session_not_found になっていた。apex は www へ 301 されるため、URLハッシュのトークンも
+// ブラウザによっては引き継がれない。
+const BASE_URL = 'https://www.fineme.me';
+// LINE Developers に登録済みの Callback URL。認可リクエストとトークン交換で完全一致が必須のため、
+// 登録済みの apex のまま変えない（店舗連携がこのURLで成功している。変えると Invalid redirect_uri になる）
+const LINE_REDIRECT_URI = 'https://fineme.me/api/auth/line-callback';
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
@@ -62,16 +71,17 @@ export async function GET(request) {
       body: new URLSearchParams({
         grant_type: 'authorization_code',
         code,
-        redirect_uri: `${BASE_URL}/api/auth/line-callback`,
+        redirect_uri: LINE_REDIRECT_URI,
         client_id: channelId,
         client_secret: channelSecret,
       }),
     });
-    if (!tokenRes.ok) throw new Error('token_error');
+    if (!tokenRes.ok) throw new Error(`token_error:${tokenRes.status}:${(await tokenRes.text().catch(() => '')).slice(0, 200)}`);
     const tokenData = await tokenRes.json();
     lineAccessToken = tokenData.access_token;
     if (!lineAccessToken) throw new Error('no_token');
-  } catch {
+  } catch (e) {
+    console.error('[line-callback] token exchange failed:', e?.message);
     return failBack('token_exchange_failed');
   }
 
@@ -81,12 +91,13 @@ export async function GET(request) {
     const profileRes = await fetch('https://api.line.me/v2/profile', {
       headers: { Authorization: `Bearer ${lineAccessToken}` },
     });
-    if (!profileRes.ok) throw new Error('profile_error');
+    if (!profileRes.ok) throw new Error(`profile_error:${profileRes.status}`);
     const p = await profileRes.json();
     lineUserId = p.userId;
     lineDisplayName = p.displayName || '';
     if (!lineUserId) throw new Error('no_user_id');
-  } catch {
+  } catch (e) {
+    console.error('[line-callback] profile fetch failed:', e?.message);
     return failBack('profile_fetch_failed');
   }
 
@@ -204,7 +215,8 @@ export async function GET(request) {
         .eq('id', userId)
         .is('line_user_id', null);
     }
-  } catch {
+  } catch (e) {
+    console.error('[line-callback] user create/lookup failed:', e?.message);
     return Response.redirect(`${BASE_URL}/login?line_error=user_create_failed`);
   }
 
@@ -220,9 +232,10 @@ export async function GET(request) {
       email: lineEmail,
       options: { redirectTo },
     });
-    if (linkError || !linkData?.properties?.action_link) throw new Error('link_error');
+    if (linkError || !linkData?.properties?.action_link) throw new Error(`link_error:${linkError?.message || 'no_action_link'}`);
     actionLink = linkData.properties.action_link;
-  } catch {
+  } catch (e) {
+    console.error('[line-callback] session link failed:', e?.message);
     return Response.redirect(`${BASE_URL}/login?line_error=session_create_failed`);
   }
 

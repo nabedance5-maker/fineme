@@ -26,28 +26,35 @@ export default function LineSessionPage() {
   const [status, setStatus] = useState('LINEログイン処理中...');
 
   useEffect(() => {
+    let done = false;
+    // URLハッシュにエラーが入って戻ってきた場合（期限切れ等）は、その理由をログイン画面へ渡す
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const hashError = hashParams.get('error_code') || hashParams.get('error');
+
     async function handleSession() {
-      // Supabase JS が URL ハッシュからセッションを自動検出・保存する
-      const { data: { session }, error } = await sb.auth.getSession();
-
-      if (error || !session) {
-        // ハッシュが処理された後もセッションがない場合は少し待ってリトライ
-        await new Promise(r => setTimeout(r, 800));
-        const { data: { session: retrySession } } = await sb.auth.getSession();
-        if (!retrySession) {
-          setStatus('ログインに失敗しました。もう一度お試しください。');
-          setTimeout(() => { window.location.href = '/login?line_error=session_not_found'; }, 2000);
-          return;
-        }
-        return handleSessionReady(retrySession);
+      // Supabase JS が URL ハッシュからセッションを自動検出・保存する。
+      // 端末や回線によってハッシュ処理の完了が遅れるため、認証状態の変化も聞きながら
+      // 最大5秒待つ（2026-12-12 店舗指摘：800msで打ち切って session_not_found になっていた）
+      const { data: sub } = sb.auth.onAuthStateChange((_event, session) => {
+        if (session && !done) { done = true; handleSessionReady(session); }
+      });
+      for (let i = 0; i < 10 && !done; i++) {
+        const { data: { session } } = await sb.auth.getSession();
+        if (session) { done = true; sub.subscription.unsubscribe(); return handleSessionReady(session); }
+        await new Promise(r => setTimeout(r, 500));
       }
-
-      handleSessionReady(session);
+      sub.subscription.unsubscribe();
+      if (done) return;
+      done = true;
+      setStatus('ログインに失敗しました。もう一度お試しください。');
+      const code = hashError === 'otp_expired' ? 'session_expired' : 'session_not_found';
+      setTimeout(() => { window.location.href = `/login?line_error=${code}`; }, 2000);
     }
 
     async function handleSessionReady(session) {
       setStatus('診断データを同期しています...');
-      await syncLocalDiagnosis(session.access_token);
+      // 同期に失敗してもログイン自体は止めない
+      try { await syncLocalDiagnosis(session.access_token); } catch {}
 
       const params = new URLSearchParams(window.location.search);
       const rawNext = params.get('next') || '';
