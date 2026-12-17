@@ -7,7 +7,7 @@ import { MONITOR_CAMPAIGN, REPEAT_CHECK, isMonitorOpen, monitorDeadlineLabel, mo
 
 export const metadata = {
   alternates: { canonical: 'https://www.fineme.me/provider/join' },
-  title: '新規を頑張っているのに売上が伸びない理由｜外見磨き専門店のリピーター管理・予約 Fineme',
+  title: { absolute: '新規を頑張っているのに売上が伸びない理由｜外見磨き専門店のリピーター管理・予約 Fineme' },
   description: '予約・チケットと会員プラン・決済・顧客カルテ・LINEとメールの配信・スタッフと勤怠まで、外見磨きの専門店のリピーターづくりを仕組み化する運営システム「Fineme」。AI専属コンサルが次の一手を提案します。IT担当がいない個人〜小規模店舗でも始められるAI導入・店舗DXの第一歩に。月額¥5,000から、予約の手数料なし。パーソナルジム・眉毛サロン・美容師・外見コンサルなど個人〜小規模店舗向け。',
   keywords: ['店舗 顧客管理 SaaS', 'パーソナルジム 予約 会員管理', '眉毛サロン 予約 リピート', '回数券 チケット 管理', '月会費 管理 ジム', 'AI 店舗コンサル', '休眠顧客 掘り起こし', 'シフト 勤怠 小規模店舗', '予約ウィジェット 自社サイト', '店舗 AI導入', '店舗 DX 小規模', 'サロン AI 活用'],
   openGraph: {
