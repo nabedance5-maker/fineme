@@ -1,6 +1,6 @@
 export const metadata = {
   title: {
-    default: 'Fineme | そのまま進むのが怖くなった夜に。',
+    default: 'Fineme（ファインミ）｜AI外見診断・清潔感と垢抜けのロードマップ',
     template: '%s | Fineme',
   },
   description: 'そのまま進むのが怖くなった夜に。自信を再設計する、地図と羅針盤。外見を起点に自信を再設計するプラットフォーム。男性向けFinemeと女性向けFineme Belleの2トラックで、自分だけの変容ロードマップを手に入れる。',
@@ -21,7 +21,7 @@ export const metadata = {
     type: 'website',
     locale: 'ja_JP',
     siteName: 'Fineme',
-    title: 'Fineme | そのまま進むのが怖くなった夜に。',
+    title: 'Fineme（ファインミ）｜AI外見診断・清潔感と垢抜けのロードマップ',
     description: 'そのまま進むのが怖くなった夜に。自信を再設計する、地図と羅針盤。',
     images: [
       {
@@ -32,7 +32,7 @@ export const metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Fineme | そのまま進むのが怖くなった夜に。',
+    title: 'Fineme（ファインミ）｜AI外見診断・清潔感と垢抜けのロードマップ',
     description: 'そのまま進むのが怖くなった夜に。自信を再設計する、地図と羅針盤。',
     images: ['/assets/images/og-image.png'],
   },
