@@ -29,6 +29,7 @@ import SetupGuide from './SetupGuide';
 import LineOverview from './LineOverview';
 import PassFlow from './PassFlow';
 import HelpFinder from './HelpFinder';
+import ManualGuide from './ManualGuide';
 import ConsultantWidget from './ConsultantWidget';
 import ConsultantPanel from './ConsultantPanel';
 import ActivityLogPanel from './ActivityLogPanel';
@@ -18552,6 +18553,9 @@ export default function ProviderDashboardPage() {
             <p className="muted" style={{ fontSize: '13px', margin: '0 0 14px', lineHeight: '1.6' }}>やりたいことを押すか、言葉を入れると、使う画面と使い方が出ます。そのまま開けます。</p>
             <HelpFinder />
           </div>
+          {/* 取扱説明書（2026-12-17）：説明用資料の1枚＝1カテゴリを1セクションに転用。
+              チュートリアル＝最初にやること、取扱説明書＝困ったときに引くもの、と役割を分ける */}
+          <ManualGuide />
           {/* 機能一覧（渡邉要望 2026-10-31）：全機能を1枚に。押すとそのタブへ（data-goto-tab）。
               権限で使えないタブは消し、機能設定でオフのタブには「オフ」を付ける（syncFeatureList） */}
           <div className="card" id="feature-list" style={{ padding: '24px', marginBottom: '16px' }}>
