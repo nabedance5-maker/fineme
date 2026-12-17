@@ -163,7 +163,7 @@ function GenreShowcase() {
   );
 }
 
-export default function HomePage() {
+export default function HomePage({ initialFinemeArticles = [], initialBelleArticles = [] }) {
   const [diagnosis, setDiagnosis] = useState(null);
   const [diagnosisType, setDiagnosisType] = useState(null); // 'male' | 'belle'
   // 未診断セクションのリンク用。diagnosisTypeは診断データの有無しか見ないため
@@ -173,8 +173,8 @@ export default function HomePage() {
   const [stories, setStories] = useState([]);
   // Fineme/Belleで別配列にする（以前は1本のfeaturedArticlesに混在させていたため、
   // クローラーにJournalセクション自体が「男女どちらか不明な1本」にしか見えなかった）
-  const [finemeArticles, setFinemeArticles] = useState([]);
-  const [belleArticles, setBelleArticles] = useState([]);
+  const [finemeArticles, setFinemeArticles] = useState(initialFinemeArticles);
+  const [belleArticles, setBelleArticles] = useState(initialBelleArticles);
   const [isLateNight, setIsLateNight] = useState(false);
 
   // 深夜帯（22時〜3時JST）だけ迎える言葉を変える。
@@ -191,13 +191,15 @@ export default function HomePage() {
   // Google AIがBelleをほぼ認知していなかった件の対策 2026-10-01）。
   useEffect(() => {
     const kt = getKnownTrackId();
-    if (kt === 'fineme' || !kt) {
+    if (kt === 'fineme') setBelleArticles([]);
+    if (kt === 'belle') setFinemeArticles([]);
+    if ((kt === 'fineme' || !kt) && !initialFinemeArticles.length) {
       fetch('/api/features?track=fineme')
         .then(r => r.ok ? r.json() : [])
         .then(data => { if (Array.isArray(data) && data.length) setFinemeArticles(data.slice(0, 3).map(a => ({ ...a, _track: 'fineme' }))); })
         .catch(() => {});
     }
-    if (kt === 'belle' || !kt) {
+    if ((kt === 'belle' || !kt) && !initialBelleArticles.length) {
       fetch('/api/features?track=belle')
         .then(r => r.ok ? r.json() : [])
         .then(data => { if (Array.isArray(data) && data.length) setBelleArticles(data.slice(0, 3).map(a => ({ ...a, _track: 'belle' }))); })
