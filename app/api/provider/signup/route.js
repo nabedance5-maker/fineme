@@ -7,6 +7,7 @@ import { getSupabase } from '@/lib/supabase';
 import { withAudit } from '@/lib/activity-log';
 import { sendProviderLoginInvite } from '@/lib/provider-login-invite';
 import { checkReferralCode } from '@/lib/referral-code';
+import { notifyPartnerOfRegistration } from '@/lib/partner-notify';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 
@@ -50,6 +51,12 @@ async function __POST(request) {
       biz_name: bizName, contact_name: contactName, email, phone, category, contact_pref: 'email',
       message: '登録ページから登録（オンライン相談なし）', referral_code: ref, desired_plan: plan, provider_id: provider.id, status: 'done',
     });
+  }
+
+  // 紹介パートナーへ登録を即時通知（2026-12-18）。失敗しても登録は止めない
+  if (ref) {
+    try { await notifyPartnerOfRegistration(supabase, { referredBy: ref, providerName: bizName }); }
+    catch (e) { console.error('[partner notify]', e?.message); }
   }
 
   let inviteError = null;
