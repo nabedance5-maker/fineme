@@ -5,6 +5,7 @@
 // （user_service_logs）だけを見ていたため、無料体験の予約だけ・LINE連携だけの方が
 // 運営の顧客管理に出てこなかった（2026-12-18 店舗報告）。会員番号は店舗内連番で、
 // 未採番の顧客はこの取得時に採番する（店舗側の一覧と同じ採番ロジック・lib/customer-numbers.js）。
+// デモ店舗（providers.is_demo=true）の架空顧客は運営の一覧には出さない（2026-12-18 ユーザー要望）。
 export const dynamic = 'force-dynamic';
 import { getSupabase } from '@/lib/supabase';
 import { ensureCustomerNumbers } from '@/lib/customer-numbers';
@@ -33,7 +34,8 @@ export async function GET(request) {
   const providerId = searchParams.get('provider_id') || '';
   const kw = (searchParams.get('q') || '').trim().toLowerCase();
 
-  let provQuery = supabase.from('providers').select('id, slug, name').order('name');
+  let provQuery = supabase.from('providers').select('id, slug, name').order('name')
+    .or('is_demo.is.null,is_demo.eq.false');
   if (providerId) provQuery = provQuery.eq('id', providerId);
   const { data: providers, error: provErr } = await provQuery;
   if (provErr) return Response.json({ error: provErr.message }, { status: 500 });
