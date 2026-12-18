@@ -303,6 +303,17 @@ export async function GET(request) {
     });
     if (linkError || !linkData?.properties?.action_link) throw new Error(`link_error:${linkError?.message || 'no_action_link'}`);
     actionLink = linkData.properties.action_link;
+    // 2026-12-18：一般ユーザー2人が「エラー」になったが、DB上はアカウント作成も
+    // サインイン（last_sign_in_at更新）も済んでいた。つまり失敗はその後段、
+    // Supabaseのverify→URLハッシュのトークンをブラウザ側が拾ってセッション化する
+    // ところで起きている（LINEアプリ内ブラウザ等でハッシュが引き継がれない／
+    // detectSessionInUrlが拾えない）。そこでverifyを経由せず、hashed_tokenを
+    // ハッシュで直接セッション確立ページへ渡し、ページ側でverifyOtpを明示実行する。
+    // ハッシュはサーバーへ送られないため、トークンがアクセスログに残らない。
+    const hashedToken = linkData.properties.hashed_token;
+    if (hashedToken) {
+      return Response.redirect(`${redirectTo}#token_hash=${encodeURIComponent(hashedToken)}&type=magiclink`);
+    }
   } catch (e) {
     console.error('[line-callback] session link failed:', e?.message);
     return Response.redirect(`${BASE_URL}/login?line_error=session_create_failed`);

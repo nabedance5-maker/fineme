@@ -31,14 +31,52 @@ export default function LineSessionPage() {
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const hashError = hashParams.get('error_code') || hashParams.get('error');
 
+    // 失敗の切り分け用に、トークンを含まない情報だけサーバーへ残す（2026-12-18）
+    function reportFailure(code) {
+      try {
+        const body = JSON.stringify({
+          code,
+          has_token_hash: !!hashParams.get('token_hash'),
+          has_access_token: !!hashParams.get('access_token'),
+          hash_error: hashError || null,
+        });
+        if (navigator.sendBeacon) navigator.sendBeacon('/api/auth/line-session-error', new Blob([body], { type: 'application/json' }));
+        else fetch('/api/auth/line-session-error', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
+      } catch {}
+    }
+
     async function handleSession() {
-      // Supabase JS が URL ハッシュからセッションを自動検出・保存する。
+      // 2026-12-18：コールバックから hashed_token をハッシュで直接受け取り、
+      // verifyOtp を明示実行してセッション化する。以前の「Supabase verify →
+      // URLハッシュのトークンを detectSessionInUrl が自動検出」は、LINEアプリ内
+      // ブラウザ等でハッシュが引き継がれず、サーバー上はサインイン済みなのに
+      // 画面だけ session_not_found になるケースがあった。
+      const tokenHash = hashParams.get('token_hash');
+      if (tokenHash) {
+        try {
+          const { data, error } = await sb.auth.verifyOtp({ token_hash: tokenHash, type: 'magiclink' });
+          if (!error && data?.session) { done = true; return handleSessionReady(data.session); }
+          console.error('[line-session] verifyOtp failed:', error?.message);
+        } catch (e) {
+          console.error('[line-session] verifyOtp error:', e?.message);
+        }
+      }
+      // 旧経路（action_link経由）の互換：ハッシュのトークンを明示的に setSession する
+      const accessToken = hashParams.get('access_token');
+      const refreshToken = hashParams.get('refresh_token');
+      if (accessToken && refreshToken) {
+        try {
+          const { data, error } = await sb.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+          if (!error && data?.session) { done = true; return handleSessionReady(data.session); }
+        } catch {}
+      }
+      // Supabase JS が URL ハッシュからセッションを自動検出・保存する経路も待つ。
       // 端末や回線によってハッシュ処理の完了が遅れるため、認証状態の変化も聞きながら
-      // 最大5秒待つ（2026-12-12 店舗指摘：800msで打ち切って session_not_found になっていた）
+      // 最大10秒待つ（2026-12-12 店舗指摘：800msで打ち切って session_not_found になっていた）
       const { data: sub } = sb.auth.onAuthStateChange((_event, session) => {
         if (session && !done) { done = true; handleSessionReady(session); }
       });
-      for (let i = 0; i < 10 && !done; i++) {
+      for (let i = 0; i < 20 && !done; i++) {
         const { data: { session } } = await sb.auth.getSession();
         if (session) { done = true; sub.subscription.unsubscribe(); return handleSessionReady(session); }
         await new Promise(r => setTimeout(r, 500));
@@ -48,6 +86,7 @@ export default function LineSessionPage() {
       done = true;
       setStatus('ログインに失敗しました。もう一度お試しください。');
       const code = hashError === 'otp_expired' ? 'session_expired' : 'session_not_found';
+      reportFailure(code);
       setTimeout(() => { window.location.href = `/login?line_error=${code}`; }, 2000);
     }
 
