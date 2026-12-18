@@ -9,7 +9,7 @@ import { VALID_TABS, periodKeys, jstNow, STAGES } from '@/lib/consultant-insight
 import { recordGoal, maybeSummarize } from '@/lib/consultant-memory';
 import { freeJson } from '@/lib/ai';
 import { deepStoreAnalysis } from '@/lib/consultant-deep';
-import { shiftDates, visitCandidates, findCustomers, FIND_SEGMENTS, todayJst, resolveCustomers, resolveService, resolveStaff, resolvePackage, upcomingReservations, numbersForPrompt } from '@/lib/consultant-actions';
+import { shiftDates, visitCandidates, findCustomers, FIND_SEGMENTS, todayJst, resolveCustomers, customerDetails, resolveService, resolveStaff, resolvePackage, upcomingReservations, numbersForPrompt } from '@/lib/consultant-actions';
 
 const HISTORY_LIMIT = 14;
 // まず OpenRouter の無料モデルで答え、失敗した時だけ Claude Haiku（渡邉判断 2026-11-10。振り分けの考え方は lib/ai.js）。
@@ -194,9 +194,9 @@ async function runTool(name, input, ctx) {
     return `「${r.label}」${r.total}人を画面に出しました`;
   }
   if (name === 'book_reservation' || name === 'reschedule_reservation' || name === 'grant_ticket') {
-    const people = await resolveCustomers(supabase, provider, input.customer);
+    const people = await customerDetails(supabase, provider, await resolveCustomers(supabase, provider, input.customer));
     if (!people.length) {
-      ctx.proposals.push({ kind: 'notice', title: `「${clean(input.customer, 30)}」さんが見つかりません`, text: 'メンバーの画面で名前を確かめるか、フルネーム・電話番号で言い直してください。' });
+      ctx.proposals.push({ kind: 'notice', title: `「${clean(input.customer, 30)}」さんが見つかりません`, text: '顧客＞メンバーの画面で名前を確かめるか、フルネーム・電話番号で言い直してください。' });
       return 'お客様が見つかりませんでした。名前を言い直してもらってください';
     }
     if (name === 'book_reservation') {
@@ -208,7 +208,7 @@ async function runTool(name, input, ctx) {
       ctx.proposals.push({
         kind: 'api', title: '予約を入れる', button: '予約を入れる', method: 'POST', path: '/api/provider/reservations/manual', after: 'calendar',
         lines: [['日時', `${date} ${time}${!svc && end ? `〜${end}` : ''}`], ['メニュー', svc ? svc.name : (input.menu ? `「${clean(input.menu, 30)}」は見つかりませんでした（メニューなし）` : 'なし')], ['担当', staff ? staff.name : (input.staff ? `「${clean(input.staff, 20)}」は見つかりませんでした（空いている人を自動で）` : '空いている人を自動で')]],
-        options: people.map(c => ({ label: c.name, body: { date, time, ...(svc ? { service_id: svc.id } : end ? { end_time: end } : {}), ...(staff ? { staff_id: staff.id } : {}), user_name: c.name, ...(c.user_id ? { user_id: c.user_id } : {}), note: 'AIコンサルから入力' } })),
+        options: people.map(c => ({ label: c.name, detail: c.detail, customer: { user_id: c.user_id || null, manual_id: c.manual_id || null, name: c.name }, body: { date, time, ...(svc ? { service_id: svc.id } : end ? { end_time: end } : {}), ...(staff ? { staff_id: staff.id } : {}), user_name: c.name, ...(c.user_id ? { user_id: c.user_id } : {}), note: 'AIコンサルから入力' } })),
       });
       return `予約の内容を画面に出しました${people.length > 1 ? `（同じ名前の候補が${people.length}人。店舗が選びます）` : ''}。店舗が「予約を入れる」を押すと入ります`;
     }
@@ -219,10 +219,10 @@ async function runTool(name, input, ctx) {
       const opts = [];
       for (const c of people.filter(x => x.user_id)) {
         const rs = await upcomingReservations(supabase, provider, c.user_id, /^\d{4}-\d{2}-\d{2}$/.test(input.current_date || '') ? input.current_date : null);
-        rs.slice(0, 5).forEach(r => opts.push({ label: `${c.name}　${r.date} ${r.time} の予約`, body: { action: 'reschedule', date: nd, time: nt, notify: input.notify !== false }, path: `/api/reservations/${r.id}` }));
+        rs.slice(0, 5).forEach(r => opts.push({ label: `${c.name}　${r.date} ${r.time} の予約`, detail: c.detail, customer: { user_id: c.user_id, manual_id: null, name: c.name }, body: { action: 'reschedule', date: nd, time: nt, notify: input.notify !== false }, path: `/api/reservations/${r.id}` }));
       }
       if (!opts.length) {
-        ctx.proposals.push({ kind: 'notice', title: '変えられる予約が見つかりません', text: 'これからの確定済みの予約だけが対象です。予約カレンダーで確かめてください。' });
+        ctx.proposals.push({ kind: 'notice', title: '変えられる予約が見つかりません', text: 'これからの確定済みの予約だけが対象です。予約＞予約カレンダーで確かめてください。' });
         return '対象の予約が見つかりませんでした';
       }
       ctx.proposals.push({ kind: 'api', title: `予約の日時を ${nd} ${nt} に変える`, button: '変更する', method: 'PATCH', after: 'calendar', lines: [['お客様へのお知らせ', input.notify !== false ? 'メール・LINEで送る' : '送らない']], options: opts });
@@ -233,12 +233,19 @@ async function runTool(name, input, ctx) {
       ctx.proposals.push({ kind: 'notice', title: `「${clean(input.ticket, 30)}」という回数券が見つかりません`, text: '店舗設定＞チケット・回数券の画面で名前を確かめてください。' });
       return '回数券が見つかりませんでした';
     }
+    const holders = people.filter(c => (c.held_packages || []).some(h => h.package_id === pkg.id || h.name === pkg.name));
     ctx.proposals.push({
       kind: 'api', title: `「${pkg.name}」を付ける`, button: '付ける', method: 'POST', path: '/api/provider/customer-packages', after: 'customers',
-      lines: [['回数券', `${pkg.name}${pkg.total_sessions ? `（${pkg.total_sessions}回）` : ''}`], ['代金', '記録しません（売る時はPOSで）']],
-      options: people.map(c => ({ label: c.name, body: { package_id: pkg.id, ...(c.user_id ? { user_id: c.user_id } : { manual_id: c.manual_id }) } })),
+      lines: [['回数券', `${pkg.name}${pkg.total_sessions ? `（${pkg.total_sessions}回分）` : ''}`], ['代金', '記録しません（売る時はPOSで）']],
+      options: people.map(c => ({
+        label: c.name, detail: c.detail,
+        customer: { user_id: c.user_id || null, manual_id: c.manual_id || null, name: c.name },
+        preselect: holders.length === 1 && holders[0] === c,
+        body: { package_id: pkg.id, ...(c.user_id ? { user_id: c.user_id } : { manual_id: c.manual_id }) },
+      })),
     });
-    return '回数券を付ける内容を画面に出しました。店舗が「付ける」を押すと付きます';
+    const cand = people.map(c => `${c.name}（${c.detail}）`).join('／');
+    return `回数券を付ける内容を画面に出しました。候補：${cand}。${holders.length === 1 ? `「${pkg.name}」をすでに持っているのは1人だけで、その方を最初から選んだ状態にしました。` : holders.length > 1 ? `「${pkg.name}」を持っている候補が${holders.length}人います。` : `「${pkg.name}」を持っている候補はいません。`}店舗が「付ける」を押すと付きます。店舗にメンバー画面での確認を求めず、この判別材料で案内してください`;
   }
   if (name === 'change_setting') {
     if (input.setting === 'dormant_days') {
@@ -295,7 +302,7 @@ export async function POST(request) {
 今回は店舗との会話です。店舗の質問や状況の変化に、上の原則にそって答えます。
 - ゴールが未記入なら、無理に提案せず「お店としてどうなりたいか」を聞く。
 - 店舗が何かをやると決めたら add_task で記録する。やった・やらないと言われたら complete_task / skip_task（id は未完了タスクの一覧から選ぶ）。目指すことが変わったら save_goal。今後の提案に効く新しい事実が出たら remember_fact（店舗が質問に答えた時、方針・こだわり・できない理由・やってみた結果が語られた時は特に記録する）。お客様への声かけ・連絡・文面づくり・一斉メールの話になったら、助言だけで終わらせず prepare_outreach で送れる文面まで用意する（同じ段階に直近で送っていれば、その結果を踏まえて文面を変える）。
-- 管理画面の作業を頼まれたら、やり方の説明で終わらせず、できる操作で実際に進める（今日は${todayJst()}。「明日」「金曜」「1月」などはここから日付にする）：シフトを作って → make_shift（「1月」なら次に来る1月の1日〜末日）、来店確認・来店済みにして → mark_visited、お客様を探して・見せて → find_customers、予約を入れて → book_reservation、予約を変えて → reschedule_reservation、回数券・チケットを付けて → grant_ticket、休眠の日数を変えて → change_setting。変える作業は店舗が画面で押した時に実行されると一言添える。まだ操作が無い作業は、どの画面でできるかを案内する。
+- 管理画面の作業を頼まれたら、やり方の説明で終わらせず、できる操作で実際に進める（今日は${todayJst()}。「明日」「金曜」「1月」などはここから日付にする）：シフトを作って → make_shift（「1月」なら次に来る1月の1日〜末日）、来店確認・来店済みにして → mark_visited、お客様を探して・見せて → find_customers、予約を入れて → book_reservation、予約を変えて → reschedule_reservation、回数券・チケットを付けて → grant_ticket、休眠の日数を変えて → change_setting。変える作業は店舗が画面で押した時に実行されると一言添える。まだ操作が無い作業は、どの画面でできるかを案内する。同姓同名など候補が複数いる時は、選択肢に会員番号・電話下4桁・LINE連携・最終来店・保有チケットなどの判別材料が付いて出る。「すでに◯◯を持っている方」のような条件で言われたら、もう一度同じ操作（grant_ticket等）を呼んで保有状況から特定し、店舗にメンバー画面での確認を繰り返し求めない。
 - 売上や予約の数字を聞かれたら、下の【数字】だけを使って答える。操作した時は、それを一言添えて伝える。
 - 無い機能を「ある」と言わない。画面を案内する時は、必ず「所属カテゴリー＞表示名」の形で場所まで言う（例：「店舗設定＞チケット・回数券」）。表示名は管理画面に出ている名前そのままで言い、内部キー（packages のような英語名）は返答に絶対に出さない。場所を聞かれた時や特定の画面を案内する時は guide_to_screen でその画面へ飛ぶボタンも付ける。画面一覧（内部キー｜所属カテゴリー＞表示名（用途））：${tabGuide()}
 - 返答は短く、実務的に。3〜8文程度。必要なら箇条書きも可。

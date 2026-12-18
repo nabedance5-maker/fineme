@@ -227,10 +227,16 @@ export function ProposalCard({ p }) {
 }
 
 // 予約を入れる・日時を変える・回数券を付ける・設定を変える など（候補が複数なら選んでもらう）
+// 選択肢のお客様名を押したら、メンバー詳細のポップアップを開く（閉じたらチャットに戻る）
+function openCustomer(c) {
+  if (!c) return;
+  if (window.openCustomerModal) window.openCustomerModal(c.manual_id || c.user_id, c.manual_id ? 'manual' : 'member', c.name);
+  else goToTab('customers');
+}
 const AFTER_LABEL = { calendar: '予約＞予約カレンダーを開く', customers: '顧客＞メンバーを開く', 'visit-settings': '顧客＞来店設定を開く' };
 function ApiCard({ p }) {
   const opts = p.options || [];
-  const [pick, setPick] = useState(opts.length === 1 ? 0 : -1);
+  const [pick, setPick] = useState(opts.length === 1 ? 0 : opts.findIndex(o => o.preselect));
   const [state, setState] = useState('idle');
   const [msg, setMsg] = useState('');
   async function go() {
@@ -252,13 +258,25 @@ function ApiCard({ p }) {
       {opts.length > 1 && state !== 'done' && (
         <div className="cc-send-row" role="radiogroup" aria-label="対象を選ぶ" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
           {opts.map((o, i) => (
-            <label key={i} style={{ display: 'flex', gap: '6px', alignItems: 'center', fontSize: '13px' }}>
-              <input type="radio" name={`cc-pick-${p.title}`} checked={pick === i} onChange={() => setPick(i)} style={{ width: 'auto' }} />{o.label}
-            </label>
+            <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '13px' }}>
+              <span style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                <input type="radio" name={`cc-pick-${p.title}`} checked={pick === i} onChange={() => setPick(i)} style={{ width: 'auto' }} aria-label={o.label} />
+                {o.customer ? (
+                  <button type="button" className="cc-link" style={{ fontSize: '13px' }} onClick={() => openCustomer(o.customer)}>{o.label}</button>
+                ) : o.label}
+                {o.preselect && <span className="cc-chip">すでに持っている方</span>}
+              </span>
+              {o.detail && <span className="cc-muted" style={{ paddingLeft: '24px' }}>{o.detail}</span>}
+            </div>
           ))}
+          <p className="cc-muted">名前を押すと、その方の会員情報が開きます。</p>
         </div>
       )}
-      {opts.length === 1 && opts[0].label && <p className="cc-muted">対象：{opts[0].label}</p>}
+      {opts.length === 1 && opts[0].label && (
+        <p className="cc-muted">対象：{opts[0].customer ? (
+          <button type="button" className="cc-link" onClick={() => openCustomer(opts[0].customer)}>{opts[0].label}</button>
+        ) : opts[0].label}{opts[0].detail ? `（${opts[0].detail}）` : ''}</p>
+      )}
       {state !== 'done' ? (
         <div className="cc-send-row"><button type="button" className="cc-send-btn" disabled={state === 'running'} onClick={go}>{state === 'running' ? '実行しています…' : p.button || '実行する'}</button></div>
       ) : (
