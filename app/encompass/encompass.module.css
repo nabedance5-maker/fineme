@@ -212,13 +212,20 @@
   .header { padding: 2px 16px; }
   .brand { font-size: 16px; }
   .headerLink { padding: 4px; font-size: 15px; }
-  .main { padding: 6px 16px 16px; }
-  .h1 { font-size: 19px; margin: 0 0 4px; }
-  .tabs { margin: 4px 0 8px; }
-  .tabs .choice { min-height: 40px; }
+  .main { padding: 4px 12px 12px; }
+  .h1 { font-size: 17px; margin: 0 0 2px; }
+  .tabs { margin: 2px 0 6px; }
+  .tabs .choice { min-height: 36px; }
   .auto { gap: 6px; }
-  .autoWide { grid-template-columns: 3fr 2fr; align-items: start; }
-  .autoWide .frameBox { max-height: 42dvh; }
+  /* 動画を主役に：右の情報欄を細くし、動画は高さ基準で16:9を保って最大化する
+     （幅基準＋高さ上限だとYouTube側で左右に黒帯が出て動画が小さく見える） */
+  .autoWide { grid-template-columns: 7fr 3fr; align-items: start; }
+  .autoWide .frameBox {
+    height: 56dvh;
+    width: min(100%, calc(56dvh * 16 / 9));
+    max-height: none;
+    margin-inline: auto;
+  }
   .step { font-size: 13px; }
   .playName { font-size: 20px; margin: 0 0 2px; }
   .playMeta { font-size: 16px; line-height: 1.4; }
