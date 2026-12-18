@@ -6,6 +6,7 @@
 export const dynamic = 'force-dynamic';
 import { sendLinePush } from '@/lib/line-push';
 import { getSupabase } from '@/lib/supabase';
+import { notifyProvidersOfIncident, syncProviderContacts } from '@/lib/incident-notify';
 
 const SITE = 'https://www.fineme.me';
 
@@ -102,5 +103,27 @@ export async function GET(request) {
     await Promise.allSettled(jobs);
     console.error('[uptime-check] down', JSON.stringify(down));
   }
-  return Response.json({ ok: !down.length, results });
+  // 店舗への知らせ（2026-12-18 でお指示）：ログイン・データの入口が止まったら登録店舗へメールし、
+  // 復旧時にも知らせる。文面は「サイトのセキュリティチェックのため一時停止中」で統一（lib/incident-notify）。
+  // 平常時は宛先をDBの外（Resendの連絡先）へ同期しておく。障害中はDBから宛先を読めないため。
+  // 送るかどうかは送信履歴で判定するので、毎回呼んでも重複しない。
+  let providerNotice = null;
+  if (notify) {
+    const supabaseDown = down.some(r => r.name.includes('Supabase'));
+    try {
+      if (!supabaseDown) {
+        const { data: providers } = await getSupabase()
+          .from('providers')
+          .select('email, notify_emails')
+          .eq('status', 'active');
+        if (providers?.length) await syncProviderContacts(providers);
+      }
+      providerNotice = await notifyProvidersOfIncident(supabaseDown);
+      if (providerNotice.sent) console.error('[uptime-check] provider notice', JSON.stringify(providerNotice));
+    } catch (e) {
+      console.error('[uptime-check] provider notice failed', e.message);
+      providerNotice = { error: e.message };
+    }
+  }
+  return Response.json({ ok: !down.length, results, providerNotice });
 }
