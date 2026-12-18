@@ -3,13 +3,13 @@
 // 店舗の公式LINE連携ガイド（掲載者向け）。
 // 2026-12-18: 資料「Fineme公式LINE連携ガイド」と同じ構成・図解に統一。
 // 全体像 → 準備と4つの値 → 手順1〜5 → ステップ2・3 → 完了チェック/FAQ。
-// 手順1・2・4は実画面キャプチャ（screenshot1〜4.js、Finemeの設定画面を例に撮影）。
-// 手順3（Fineme管理画面）は未撮影のため図解モックのまま（復旧後に実画面へ差し替え）。
+// 手順1〜4は実画面キャプチャ（screenshot1〜5.js、Finemeの設定画面を例に撮影）。手順3はデモ店舗の管理画面。
 
 import { STEP1_SHOT } from './screenshot1';
 import { STEP2_SHOT } from './screenshot2';
 import { STEP4_PROVIDER_SHOT } from './screenshot3';
 import { STEP4_LIFF_SHOT } from './screenshot4';
+import { STEP3_SHOT } from './screenshot5';
 
 const NAVY = '#16283f';
 const GOLD = '#b08a4f';
@@ -32,29 +32,6 @@ function StepNum({ n, tone }) {
   );
 }
 
-function BrowserMock({ url, title, children }) {
-  return (
-    <figure style={{ margin: 0 }}>
-      <div style={{ border: '1px solid #ddd3c2', borderRadius: 12, overflow: 'hidden', background: '#fff', color: INK }}>
-        <div style={{ background: NAVY, padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ display: 'flex', gap: 5 }}>
-            {['#dc786e', '#e8c98a', '#8cc8a0'].map((c) => (
-              <span key={c} style={{ width: 10, height: 10, borderRadius: 999, background: c, display: 'inline-block' }} />
-            ))}
-          </span>
-          <span style={{ background: '#fff', borderRadius: 999, padding: '2px 14px', fontSize: 12, color: '#57503f', flex: 1 }}>{url}</span>
-        </div>
-        <div style={{ padding: '14px 16px 16px' }}>
-          <div style={{ fontWeight: 700, color: NAVY, marginBottom: 10 }}>{title}</div>
-          {children}
-        </div>
-      </div>
-      <figcaption style={{ fontSize: 11.5, color: '#57503f', textAlign: 'center', marginTop: 6 }}>
-        画面の図解（実際の表示と少し違う場合があります）
-      </figcaption>
-    </figure>
-  );
-}
 
 function RealShot({ src, alt, badges = [], caption = '実際の画面（Finemeの設定画面を例に撮影）', children }) {
   return (
@@ -86,15 +63,6 @@ function ShotCallout({ title, children }) {
   );
 }
 
-function Badge({ n }) {
-  return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-      width: 20, height: 20, borderRadius: 999, background: '#b24036', color: '#fff',
-      fontSize: 11, fontWeight: 700, marginLeft: 8, verticalAlign: 'middle',
-    }}>{n}</span>
-  );
-}
 
 function PhoneMock() {
   return (
@@ -332,21 +300,14 @@ export default function LineConnectGuideContent() {
               <li style={{ display: 'flex', gap: 12 }}><StepNum n="3" /><span><strong>「保存して確認する」</strong><br />
                 「連携済み」と出れば、お店のLINEの登録は完了です。次は手順4へ。</span></li>
             </ol>
-            <BrowserMock url="fineme.me/provider/dashboard" title="顧客 ＞ LINE連携">
-              <strong style={{ color: NAVY, fontSize: 14 }}>チャネルアクセストークン</strong>
-              <div style={{ border: `1.5px solid ${GREEN}`, borderRadius: 8, padding: '9px 12px', marginTop: 8, fontSize: 13.5 }}>
-                xK9f…（貼り付けた値）<Badge n="2" />
-              </div>
-              <div style={{ marginTop: 12 }}>
-                <span style={{ background: NAVY, color: '#fff', borderRadius: 999, padding: '8px 22px', fontWeight: 700, fontSize: 13.5 }}>保存して確認する</span>
-                <Badge n="3" />
-              </div>
-              <div style={{ background: '#e8f8ee', border: `1px solid ${GREEN}`, borderRadius: 8, padding: '10px 14px', marginTop: 14, display: 'flex', gap: 10, alignItems: 'center' }}>
-                <span style={{ width: 24, height: 24, borderRadius: 999, background: DGREEN, color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>✓</span>
-                <span><strong style={{ display: 'block', color: DGREEN }}>連携済み</strong>
-                  <span style={{ fontSize: 12.5, color: '#57503f' }}>お店のLINEの登録が完了しました</span></span>
-              </div>
-            </BrowserMock>
+            <RealShot src={STEP3_SHOT} alt="Fineme管理画面 顧客＞LINE連携（チャネルアクセストークン・LIFF IDの入力欄と保存して確認するボタン）"
+              badges={[{ n: '1', left: '4.5%', top: '4.5%' }, { n: '2', left: '30%', top: '57.5%' }, { n: '3', left: '13%', top: '92.5%' }]}>
+              <ShotCallout title="入力するのは2つだけです">
+                画面には「チャネルID」「チャネルシークレット」の欄も見えますが、どちらも任意で空欄のままで構いません。
+                貼り付けるのは「チャネルアクセストークン」と、手順4で発行する「LIFF ID」の2つだけです。
+                保存できると「連携済み」と表示されます。
+              </ShotCallout>
+            </RealShot>
           </div>
           <p style={{ margin: 0, lineHeight: 1.8 }}>
             エラーになる時は、コピーの前後に空白が入っていないか確かめ、もう一度コピーし直してください。
