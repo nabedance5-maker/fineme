@@ -141,6 +141,8 @@ function Settings({ prefs, setPrefs }) {
   useEffect(() => { setCan(voiceAvailable()); setInLine(isLineApp()); }, []);
   return (
     <div style={{ marginTop: 20, textAlign: 'left' }}>
+      <h2 className={s.h2} style={{ marginTop: 0 }}>秒数と声の設定</h2>
+      <p className={s.note}>種目ごとの秒数（1セットの時間・セットの間の休み・次の種目までの休み）は、メニューを作る画面で種目ごとに変えられます。ここでは、休みの最低の長さと、回数を数える速さを決めます。</p>
       <div className={s.field}><span>声で教える</span></div>
       <div className={s.choices}>
         <button type="button" className={`${s.choice} ${prefs.voice ? s.choiceOn : ''}`} aria-pressed={prefs.voice} disabled={!can} onClick={() => set({ voice: true })}>声あり</button>
