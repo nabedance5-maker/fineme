@@ -218,11 +218,16 @@ export function ProposalCard({ p }) {
   if (p.kind === 'find') return <FindCard p={p} />;
   if (p.kind === 'api') return <ApiCard p={p} />;
   if (p.kind === 'notice') return <div className="cc-send is-done"><div className="cc-send-head"><strong>{p.title}</strong></div><p className="cc-send-msg">{p.text}</p></div>;
+  if (p.kind === 'nav') return (
+    <div className="cc-send-row" style={{ marginTop: '6px' }}>
+      <button type="button" className="cc-link" onClick={() => goToTab(p.tab)}>{p.path || p.label}を開く</button>
+    </div>
+  );
   return <ActCard p={p} />;
 }
 
 // 予約を入れる・日時を変える・回数券を付ける・設定を変える など（候補が複数なら選んでもらう）
-const AFTER_LABEL = { calendar: '予約カレンダーを開く', customers: 'メンバーの画面を開く', 'visit-settings': '来店の設定を開く' };
+const AFTER_LABEL = { calendar: '予約＞予約カレンダーを開く', customers: '顧客＞メンバーを開く', 'visit-settings': '顧客＞来店設定を開く' };
 function ApiCard({ p }) {
   const opts = p.options || [];
   const [pick, setPick] = useState(opts.length === 1 ? 0 : -1);

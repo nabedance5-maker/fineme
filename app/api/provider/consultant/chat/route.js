@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 import Anthropic from '@anthropic-ai/sdk';
 import { authProvider, loadState, supabase, consultantEnabled } from '../_lib';
-import { CONSULTANT_ROLE, buildContext, fixTaskTab, tabGuide } from '@/lib/consultant-prompt';
+import { CONSULTANT_ROLE, buildContext, fixTaskTab, tabGuide, cleanScreenNames, navProposalsForReply, screenInfo } from '@/lib/consultant-prompt';
 import { VALID_TABS, periodKeys, jstNow, STAGES } from '@/lib/consultant-insight';
 import { recordGoal, maybeSummarize } from '@/lib/consultant-memory';
 import { freeJson } from '@/lib/ai';
@@ -83,6 +83,11 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { setting: { type: 'string', enum: ['dormant_days'] }, value: { type: 'integer' } }, required: ['setting', 'value'] },
   },
   { name: 'remember_fact', description: '店舗の状況について、今後の提案に効く事実（客層・強み・制約・スタッフの事情・やってみた結果など）を一つ記憶する', input_schema: { type: 'object', properties: { fact: { type: 'string' } }, required: ['fact'] } },
+  {
+    name: 'guide_to_screen',
+    description: '店舗が「◯◯の設定はどこ」「◯◯の画面を開きたい」など場所を聞いた時、または返答で特定の画面を案内する時に、その画面へ飛ぶボタンを返答に付ける',
+    input_schema: { type: 'object', properties: { tab: { type: 'string', enum: VALID_TABS, description: `画面の内部キー。${tabGuide()}` } }, required: ['tab'] },
+  },
 ];
 
 const FREE_SCHEMA = {
@@ -225,7 +230,7 @@ async function runTool(name, input, ctx) {
     }
     const pkg = await resolvePackage(supabase, provider, input.ticket);
     if (!pkg) {
-      ctx.proposals.push({ kind: 'notice', title: `「${clean(input.ticket, 30)}」という回数券が見つかりません`, text: '回数券・チケットの画面で名前を確かめてください。' });
+      ctx.proposals.push({ kind: 'notice', title: `「${clean(input.ticket, 30)}」という回数券が見つかりません`, text: '店舗設定＞チケット・回数券の画面で名前を確かめてください。' });
       return '回数券が見つかりませんでした';
     }
     ctx.proposals.push({
@@ -243,6 +248,14 @@ async function runTool(name, input, ctx) {
       return '設定の変更を画面に出しました。店舗が「変更する」を押すと変わります';
     }
     return 'その設定はまだ変えられません';
+  }
+  if (name === 'guide_to_screen') {
+    const info = screenInfo(input.tab);
+    if (!info) return 'その画面は見つかりません';
+    if (!ctx.proposals.some(p => p.kind === 'nav' && p.tab === info.key)) {
+      ctx.proposals.push({ kind: 'nav', tab: info.key, label: info.label, path: info.path });
+    }
+    return `「${info.path}」を開くボタンを返答に付けました`;
   }
   if (name === 'remember_fact') {
     const fact = clean(input.fact, 140);
@@ -284,7 +297,7 @@ export async function POST(request) {
 - 店舗が何かをやると決めたら add_task で記録する。やった・やらないと言われたら complete_task / skip_task（id は未完了タスクの一覧から選ぶ）。目指すことが変わったら save_goal。今後の提案に効く新しい事実が出たら remember_fact（店舗が質問に答えた時、方針・こだわり・できない理由・やってみた結果が語られた時は特に記録する）。お客様への声かけ・連絡・文面づくり・一斉メールの話になったら、助言だけで終わらせず prepare_outreach で送れる文面まで用意する（同じ段階に直近で送っていれば、その結果を踏まえて文面を変える）。
 - 管理画面の作業を頼まれたら、やり方の説明で終わらせず、できる操作で実際に進める（今日は${todayJst()}。「明日」「金曜」「1月」などはここから日付にする）：シフトを作って → make_shift（「1月」なら次に来る1月の1日〜末日）、来店確認・来店済みにして → mark_visited、お客様を探して・見せて → find_customers、予約を入れて → book_reservation、予約を変えて → reschedule_reservation、回数券・チケットを付けて → grant_ticket、休眠の日数を変えて → change_setting。変える作業は店舗が画面で押した時に実行されると一言添える。まだ操作が無い作業は、どの画面でできるかを案内する。
 - 売上や予約の数字を聞かれたら、下の【数字】だけを使って答える。操作した時は、それを一言添えて伝える。
-- 無い機能を「ある」と言わない。画面を案内する時は次の名前で言う：${tabGuide()}
+- 無い機能を「ある」と言わない。画面を案内する時は、必ず「所属カテゴリー＞表示名」の形で場所まで言う（例：「店舗設定＞チケット・回数券」）。表示名は管理画面に出ている名前そのままで言い、内部キー（packages のような英語名）は返答に絶対に出さない。場所を聞かれた時や特定の画面を案内する時は guide_to_screen でその画面へ飛ぶボタンも付ける。画面一覧（内部キー｜所属カテゴリー＞表示名（用途））：${tabGuide()}
 - 返答は短く、実務的に。3〜8文程度。必要なら箇条書きも可。
 
 ${buildContext(state, provider)}${diagnosis}
@@ -317,12 +330,16 @@ ${await numbersForPrompt(supabase, provider).catch(() => '')}`;
     }
     if (!reply) reply = ctx.changed ? '反映しました。' : '';
     if (!reply) return Response.json({ error: '返答を生成できませんでした' }, { status: 502 });
+    // 内部キーの混入を取り除き、返答が画面名に触れていればその画面へのリンクを必ず付ける
+    reply = cleanScreenNames(reply);
+    const already = ctx.proposals.flatMap(p => [p.tab, p.after]).filter(Boolean);
+    ctx.proposals.push(...navProposalsForReply(reply, already));
     await supabase.from('provider_consultant_messages').insert([
       { provider_id: provider.id, role: 'user', content: text },
       { provider_id: provider.id, role: 'assistant', content: reply },
     ]);
     try { await maybeSummarize(supabase, provider, state); } catch (e) { console.error('consultant summarize failed:', e?.message); }
-    return Response.json({ reply, changed: ctx.changed, goalChanged: ctx.goalChanged, proposals: ctx.proposals.slice(0, 3) });
+    return Response.json({ reply, changed: ctx.changed, goalChanged: ctx.goalChanged, proposals: ctx.proposals.slice(0, 4) });
   } catch (e) {
     // 無料モデルが全部だめで、切り替え先の Claude も使えなかった時（クレジット切れ等）。原因をログに残す
     console.error('[consultant chat] fallback failed:', e?.status || '', String(e?.message || e).slice(0, 200));
