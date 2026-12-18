@@ -9,6 +9,7 @@ import { syncLocalLogsToServer } from '@/lib/log-store';
 import { syncLocalAttributesToServer } from '@/lib/attributes';
 import { JAPAN_CITIES, PREFECTURES } from '@/app/_data/japan-cities';
 import { normalizeUserArea, getLocalUserArea, saveLocalUserArea } from '@/lib/user-area';
+import ServiceStatusBanner from '@/app/provider/ServiceStatusBanner';
 
 const SUPABASE_URL = 'https://qsfpzlvucqzmjldshwwd.supabase.co';
 const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFzZnB6bHZ1Y3F6bWpsZHNod3dkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI5ODM1MzIsImV4cCI6MjA4ODU1OTUzMn0.9mBlP8-0l9jotex_UkX7Ba8ZodYtailaxoK_RIy3Kq8';
@@ -303,6 +304,7 @@ export default function LoginPage() {
 
   return (
     <div style={{ maxWidth: '420px', margin: '60px auto', padding: '0 20px' }}>
+      <ServiceStatusBanner />
       {/* サイト全体の「深海ネイビーに沈む羊皮紙」演出（body::before/::after）は
           グローバルCSSで、inline styleでは打ち消せない。契約者ログイン中だけ
           管理画面と同じ明るい背景に切り替える。 */}
