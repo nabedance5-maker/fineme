@@ -17,7 +17,8 @@ import { hush, say, unlock, voiceAvailable } from '@/lib/encompass/voice';
 
 // 声・数える速さの設定（この端末だけ。消えても既定で動く）
 const PREF_KEY = 'encompass:play';
-const DEFAULT_PREFS = { voice: true, count: true, tempo: 'normal' };
+// minRest … セット間の休みの最低秒数。メニューで短く決めていても、ここまで延ばす（2026-12-18 今野くん要望。既定は1分）
+const DEFAULT_PREFS = { voice: true, count: true, tempo: 'normal', minRest: 60 };
 function loadPrefs() {
   try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREF_KEY) || '{}') }; } catch { return DEFAULT_PREFS; }
 }
@@ -26,14 +27,14 @@ function savePrefs(p) {
 }
 const tempoSec = key => (TEMPOS.find(t => t.key === key) || TEMPOS[1]).sec;
 
-function buildTimeline(items, tempo) {
+function buildTimeline(items, tempo, minRest = 0) {
   const t = [];
   items.forEach((it, i) => {
     // 最初の種目の前は準備の時間。2つ目からは、前の種目で決めた「次の種目までの休み」
     t.push({ i, kind: 'prep', sec: i === 0 ? PREP_SEC : (items[i - 1].change ?? CHANGE_SEC) });
     for (let k = 1; k <= it.sets; k++) {
       t.push({ i, kind: 'work', set: k, sec: workSeconds(it, tempo), reps: it.reps || null });
-      if (k < it.sets) t.push({ i, kind: 'rest', sec: it.rest ?? REST_SEC });
+      if (k < it.sets) t.push({ i, kind: 'rest', sec: Math.max(it.rest ?? REST_SEC, minRest || 0) });
     }
   });
   return t;
@@ -83,6 +84,8 @@ function Video({ yt, active, title }) {
 }
 
 function ScrollMode({ items }) {
+  const [minRest, setMinRest] = useState(DEFAULT_PREFS.minRest);
+  useEffect(() => { setMinRest(loadPrefs().minRest ?? DEFAULT_PREFS.minRest); }, []);
   const [visible, setVisible] = useState(-1);
   const refs = useRef([]);
   useEffect(() => {
@@ -105,7 +108,7 @@ function ScrollMode({ items }) {
         <div className={s.playBody}>
           <div className={s.step}>{i + 1} / {items.length}　<PartTag part={e.part} /></div>
           <div className={s.playName}>{e.name}</div>
-          <div className={s.playMeta}>{doseText(it)}{POSTURE_LABEL[e.pos] ? `・${POSTURE_LABEL[e.pos]}` : ''}・セットの間 休み{secText(it.rest ?? REST_SEC)}{i < items.length - 1 ? `・次の種目まで ${secText(it.change ?? CHANGE_SEC)}` : ''}</div>
+          <div className={s.playMeta}>{doseText(it)}{POSTURE_LABEL[e.pos] ? `・${POSTURE_LABEL[e.pos]}` : ''}・セットの間 休み{secText(Math.max(it.rest ?? REST_SEC, minRest || 0))}{i < items.length - 1 ? `・次の種目まで ${secText(it.change ?? CHANGE_SEC)}` : ''}</div>
           {it.level && <div className={s.playMeta}>{levelText(it.level)}</div>}
         </div>
       </section>
@@ -155,6 +158,13 @@ function Settings({ prefs, setPrefs }) {
         <button type="button" className={`${s.choice} ${prefs.count ? s.choiceOn : ''}`} aria-pressed={prefs.count} disabled={!prefs.voice || !can} onClick={() => set({ count: true })}>数える</button>
         <button type="button" className={`${s.choice} ${!prefs.count ? s.choiceOn : ''}`} aria-pressed={!prefs.count} onClick={() => set({ count: false })}>数えない</button>
       </div>
+      <div className={s.field}><span>セットの間の休み（最低）</span></div>
+      <div className={s.choices}>
+        {[{ sec: 0, label: 'メニューのとおり' }, { sec: 60, label: '1分' }, { sec: 90, label: '1分30秒' }, { sec: 120, label: '2分' }].map(o => (
+          <button key={o.sec} type="button" className={`${s.choice} ${(prefs.minRest ?? 60) === o.sec ? s.choiceOn : ''}`} aria-pressed={(prefs.minRest ?? 60) === o.sec} onClick={() => set({ minRest: o.sec })}>{o.label}</button>
+        ))}
+      </div>
+      <p className={s.note}>メニューでこれより長く決めている種目は、その長さのままです。</p>
       <div className={s.field}><span>数える速さ</span></div>
       <div className={s.choices}>
         {TEMPOS.map(t => (
@@ -169,7 +179,7 @@ function AutoMode({ items }) {
   const [prefs, setPrefs] = useState(DEFAULT_PREFS);
   useEffect(() => { setPrefs(loadPrefs()); }, []);
   const tempo = tempoSec(prefs.tempo);
-  const timeline = useMemo(() => buildTimeline(items, tempo), [items, tempo]);
+  const timeline = useMemo(() => buildTimeline(items, tempo, prefs.minRest ?? DEFAULT_PREFS.minRest), [items, tempo, prefs.minRest]);
   const [started, setStarted] = useState(false);
   const [{ pos, left }, setClock] = useState({ pos: 0, left: 0 });
   const [paused, setPaused] = useState(false);
@@ -217,7 +227,7 @@ function AutoMode({ items }) {
       jumped.current = false;
       if (cur.kind === 'prep') say([lastCount + (pos === 0 ? '' : 'おつかれさまです。') + `次は、${e.name}`, spokenDose(it), spokenLevel(it.level), '準備してください'].filter(Boolean).join('。') + '。', { interrupt: true });
       else if (cur.kind === 'rest') say(`${lastCount}休み、${secText(cur.sec)}。`, { interrupt: true });
-      else say(cur.reps ? `${cur.set}セット目、はじめ。` : `${cur.set}セット目、${cur.sec}秒、はじめ。`, { interrupt: true });
+      else say(cur.reps ? `${countWord(cur.set)}セットめ、はじめ。` : `${countWord(cur.set)}セットめ、${cur.sec}秒、はじめ。`, { interrupt: true }); // 「目」を「モク」と読む端末があるため、かなで言う（2026-12-18 今野くん）
       return;
     }
     if (cur.kind === 'work' && cur.reps) {

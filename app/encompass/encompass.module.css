@@ -172,3 +172,36 @@
 }
 .confirmBox { margin-top: 10px; padding: 12px 14px; border: 2px solid #c0392b; border-radius: 12px; background: #fdecea; }
 .btnDanger { background: #c0392b; color: #fff; border: 2px solid #c0392b; }
+
+/* タブレット横画面（2026-12-18 今野くん要望）：下にスクロールしなくてもボタンが押せて見やすいように、
+   上下の余白と文字を詰め、再生中の操作ボタンは画面の下に貼り付ける */
+.controls {
+  position: sticky;
+  bottom: 8px;
+  z-index: 5;
+  background: var(--bg);
+  padding: 8px 0;
+}
+@media (orientation: landscape) and (min-width: 700px) and (max-height: 1000px) {
+  .header { padding: 6px 20px; }
+  .brandSub { display: none; }
+  .main { max-width: 1180px; padding: 12px 20px 32px; }
+  .h1 { font-size: 24px; margin: 2px 0 8px; }
+  .h2 { margin: 18px 0 8px; }
+  .lead { margin-bottom: 12px; }
+  .tabs { margin: 8px 0 12px; }
+  .choice { min-height: 52px; }
+  .choices { margin: 8px 0 14px; }
+  .auto { gap: 10px; }
+  .autoWide { grid-template-columns: 3fr 2fr; align-items: start; }
+  .autoWide .frameBox { max-height: 54dvh; }
+  .playName { font-size: 24px; }
+  .playMeta { font-size: 18px; }
+  .phase { font-size: 20px; }
+  .clock { font-size: 64px; }
+  .controls { grid-template-columns: repeat(4, 1fr); }
+  .controls .btn, .controls .btnPrimary { min-height: 52px; padding: 8px 10px; }
+  .playCard { margin-bottom: 14px; }
+  .playBody { padding: 10px 16px 12px; }
+  .safety { margin-top: 18px; }
+}
