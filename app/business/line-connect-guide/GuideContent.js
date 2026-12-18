@@ -9,8 +9,11 @@ const NAVY = '#16283f';
 const GOLD = '#b08a4f';
 const CREAM = '#f2ead9';
 const BG = '#fbf9f5';
-const GREEN = '#06c755';
-const DGREEN = '#05964a';
+const GREEN = '#04803f';
+const DGREEN = '#036b34';
+const INK = '#2b2418';
+const MUTED = '#57503f';
+const GOLD_TEXT = '#8a6a35';
 
 function StepNum({ n, tone }) {
   return (
@@ -26,21 +29,21 @@ function StepNum({ n, tone }) {
 function BrowserMock({ url, title, children }) {
   return (
     <figure style={{ margin: 0 }}>
-      <div style={{ border: '1px solid #ddd3c2', borderRadius: 12, overflow: 'hidden', background: '#fff' }}>
+      <div style={{ border: '1px solid #ddd3c2', borderRadius: 12, overflow: 'hidden', background: '#fff', color: INK }}>
         <div style={{ background: NAVY, padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ display: 'flex', gap: 5 }}>
             {['#dc786e', '#e8c98a', '#8cc8a0'].map((c) => (
               <span key={c} style={{ width: 10, height: 10, borderRadius: 999, background: c, display: 'inline-block' }} />
             ))}
           </span>
-          <span style={{ background: '#fff', borderRadius: 999, padding: '2px 14px', fontSize: 12, color: '#6b5f4c', flex: 1 }}>{url}</span>
+          <span style={{ background: '#fff', borderRadius: 999, padding: '2px 14px', fontSize: 12, color: '#57503f', flex: 1 }}>{url}</span>
         </div>
         <div style={{ padding: '14px 16px 16px' }}>
           <div style={{ fontWeight: 700, color: NAVY, marginBottom: 10 }}>{title}</div>
           {children}
         </div>
       </div>
-      <figcaption style={{ fontSize: 11.5, color: '#6b5f4c', textAlign: 'center', marginTop: 6 }}>
+      <figcaption style={{ fontSize: 11.5, color: '#57503f', textAlign: 'center', marginTop: 6 }}>
         画面の図解（実際の表示と少し違う場合があります）
       </figcaption>
     </figure>
@@ -60,12 +63,12 @@ function Badge({ n }) {
 function PhoneMock() {
   return (
     <div style={{ background: NAVY, borderRadius: 26, padding: 10, maxWidth: 300, margin: '0 auto' }}>
-      <div style={{ background: '#eef4f0', borderRadius: 18, overflow: 'hidden' }}>
+      <div style={{ background: '#eef4f0', borderRadius: 18, overflow: 'hidden', color: INK }}>
         <div style={{ background: '#fff', padding: '10px 14px', display: 'flex', gap: 10, alignItems: 'center' }}>
           <span style={{ width: 30, height: 30, borderRadius: 999, background: GREEN, color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>L</span>
           <span>
             <strong style={{ display: 'block', fontSize: 14 }}>お店の公式LINE</strong>
-            <span style={{ fontSize: 11, color: '#6b5f4c' }}>公式アカウント</span>
+            <span style={{ fontSize: 11, color: '#57503f' }}>公式アカウント</span>
           </span>
         </div>
         <div style={{ padding: 14, display: 'grid', gap: 12 }}>
@@ -78,7 +81,7 @@ function PhoneMock() {
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <span style={{ border: `1px solid ${GREEN}`, color: DGREEN, background: '#fff', borderRadius: 999, padding: '5px 14px', fontSize: 12.5, fontWeight: 700 }}>行きます</span>
-            <span style={{ border: '1px solid #ddd3c2', color: '#6b5f4c', background: '#fff', borderRadius: 999, padding: '5px 14px', fontSize: 12.5 }}>予定が変わりそう</span>
+            <span style={{ border: '1px solid #ddd3c2', color: '#57503f', background: '#fff', borderRadius: 999, padding: '5px 14px', fontSize: 12.5 }}>予定が変わりそう</span>
           </div>
         </div>
       </div>
@@ -88,14 +91,18 @@ function PhoneMock() {
 
 export default function LineConnectGuideContent() {
   return (
-    <main className="section" style={{ background: BG }}>
+    <main className="section lcg-main" style={{ background: BG, color: INK }}>
       <style>{`
         @media print {
           .navbar, .footer, .no-print { display: none !important; }
           main.section { padding: 0 !important; }
         }
         .lcg-h { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; color: ${NAVY}; }
-        .lcg-card { background:#fff; border:1px solid #ddd3c2; border-radius:14px; padding:22px; }
+        .lcg-main { color: ${INK}; }
+        .lcg-main .muted { color: ${MUTED}; }
+        .lcg-main a { color: ${NAVY}; text-decoration: underline; text-underline-offset: 3px; }
+        .lcg-main .btn { color: ${NAVY}; border-color: ${GOLD_TEXT}; background: #f0eade; }
+        .lcg-card { background:#fff; border:1px solid #ddd3c2; border-radius:14px; padding:22px; color: ${INK}; }
         .lcg-grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
         .lcg-grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
         .lcg-step { display:grid; grid-template-columns:1fr 1fr; gap:20px; align-items:start; }
@@ -112,8 +119,8 @@ export default function LineConnectGuideContent() {
         <section className="lcg-card" style={{ padding: '30px 30px 24px' }}>
           <div className="lcg-step" style={{ alignItems: 'center' }}>
             <div>
-              <div style={{ letterSpacing: 4, color: GOLD, fontSize: 13, marginBottom: 14 }}>F I N E M E</div>
-              <p style={{ margin: '0 0 6px', color: '#6b5f4c' }}>お店のLINEから、お客様へ届ける</p>
+              <div style={{ letterSpacing: 4, color: GOLD_TEXT, fontSize: 13, marginBottom: 14 }}>F I N E M E</div>
+              <p style={{ margin: '0 0 6px', color: '#57503f' }}>お店のLINEから、お客様へ届ける</p>
               <h1 className="lcg-h" style={{ margin: '0 0 14px', fontSize: 42, lineHeight: 1.3 }}>公式LINE連携ガイド</h1>
               <div style={{ width: 54, height: 3, background: GOLD, marginBottom: 14 }} />
               <p style={{ margin: 0, lineHeight: 1.8 }}>
@@ -141,7 +148,7 @@ export default function LineConnectGuideContent() {
                 <StepNum n={n} />
                 <span>
                   <strong style={{ display: 'block', color: first ? '#fff' : NAVY }}>{t}</strong>
-                  <span style={{ fontSize: 12.5, color: first ? '#e8c98a' : '#6b5f4c' }}>{b}</span>
+                  <span style={{ fontSize: 12.5, color: first ? '#e8c98a' : '#57503f' }}>{b}</span>
                 </span>
               </div>
             ))}
@@ -153,14 +160,14 @@ export default function LineConnectGuideContent() {
           <h2 className="lcg-h" style={{ margin: 0, fontSize: 24 }}>全体像：連携は3ステップ</h2>
           <div className="lcg-grid2">
             {[
-              ['連携前', 'Fineme公式LINE', '#f0eade', '#6b5f4c'],
+              ['連携前', 'Fineme公式LINE', '#f0eade', '#57503f'],
               ['連携後', 'お店の公式LINE', '#e8f8ee', DGREEN],
             ].map(([t, shop, bg, c]) => (
               <div key={t} style={{ background: bg, border: '1px solid #ddd3c2', borderRadius: 12, padding: 16 }}>
                 <div style={{ textAlign: 'center', fontWeight: 700, color: c, marginBottom: 10 }}>{t}</div>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10 }}>
-                  <span style={{ width: 34, height: 34, borderRadius: 999, background: t === '連携後' ? GREEN : '#6b5f4c', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>L</span>
-                  <span><strong style={{ display: 'block', color: NAVY }}>{shop}</strong><span style={{ fontSize: 12.5, color: '#6b5f4c' }}>から通知が届きます</span></span>
+                  <span style={{ width: 34, height: 34, borderRadius: 999, background: t === '連携後' ? GREEN : '#57503f', color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>L</span>
+                  <span><strong style={{ display: 'block', color: NAVY }}>{shop}</strong><span style={{ fontSize: 12.5, color: '#57503f' }}>から通知が届きます</span></span>
                 </div>
                 <div style={{ background: '#fff', borderRadius: 10, padding: '8px 12px', fontSize: 13 }}>そろそろ次のご来店の目安です。</div>
               </div>
@@ -209,9 +216,9 @@ export default function LineConnectGuideContent() {
                 background: need ? '#e8f8ee' : '#f0eade', border: '1px solid #ddd3c2', borderRadius: 10, padding: '12px 16px',
               }}>
                 <span><strong style={{ display: 'block', color: NAVY, fontSize: 14.5 }}>{a}</strong>
-                  <span style={{ fontSize: 12.5, color: '#6b5f4c' }}>{b}</span></span>
+                  <span style={{ fontSize: 12.5, color: '#57503f' }}>{b}</span></span>
                 <span style={{
-                  background: need ? DGREEN : '#6b5f4c', color: '#fff', borderRadius: 999,
+                  background: need ? DGREEN : '#57503f', color: '#fff', borderRadius: 999,
                   padding: '4px 14px', fontSize: 12.5, fontWeight: 700, whiteSpace: 'nowrap',
                 }}>{need ? '入力する' : '入力しない'}</span>
               </div>
@@ -276,19 +283,19 @@ export default function LineConnectGuideContent() {
             </ol>
             <BrowserMock url="developers.line.biz/console" title="LINE Developers コンソール">
               <div style={{ display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap' }}>
-                <span style={{ background: '#f0eade', borderRadius: 6, padding: '5px 12px', fontSize: 12.5, color: '#6b5f4c' }}>チャネル基本設定</span>
+                <span style={{ background: '#f0eade', borderRadius: 6, padding: '5px 12px', fontSize: 12.5, color: '#57503f' }}>チャネル基本設定</span>
                 <span style={{ background: NAVY, color: '#fff', borderRadius: 6, padding: '5px 12px', fontSize: 12.5, fontWeight: 700 }}>Messaging API設定</span>
-                <span style={{ background: '#f0eade', borderRadius: 6, padding: '5px 12px', fontSize: 12.5, color: '#6b5f4c' }}>LIFF</span>
+                <span style={{ background: '#f0eade', borderRadius: 6, padding: '5px 12px', fontSize: 12.5, color: '#57503f' }}>LIFF</span>
               </div>
               <strong style={{ color: NAVY }}>チャネルアクセストークン（長期）</strong>
               <div style={{ display: 'flex', gap: 10, marginTop: 10, alignItems: 'center' }}>
-                <span style={{ flex: 1, border: '1px solid #ddd3c2', borderRadius: 8, padding: '8px 12px', fontSize: 13, color: '#6b5f4c' }}>（まだ発行されていません）</span>
+                <span style={{ flex: 1, border: '1px solid #ddd3c2', borderRadius: 8, padding: '8px 12px', fontSize: 13, color: '#57503f' }}>（まだ発行されていません）</span>
                 <span style={{ background: GREEN, color: '#fff', borderRadius: 999, padding: '8px 22px', fontWeight: 700, fontSize: 13.5 }}>発行</span>
                 <Badge n="2" />
               </div>
               <div style={{ background: '#e8f8ee', border: '1px solid #ddd3c2', borderRadius: 8, padding: '10px 14px', marginTop: 12, fontSize: 13 }}>
                 <strong style={{ color: DGREEN }}>発行後：長い英数字が表示されます</strong><br />
-                <span style={{ color: '#6b5f4c' }}>xK9f…（例）　← 全体をコピー</span>
+                <span style={{ color: '#57503f' }}>xK9f…（例）　← 全体をコピー</span>
               </div>
             </BrowserMock>
           </div>
@@ -322,7 +329,7 @@ export default function LineConnectGuideContent() {
               <div style={{ background: '#e8f8ee', border: `1px solid ${GREEN}`, borderRadius: 8, padding: '10px 14px', marginTop: 14, display: 'flex', gap: 10, alignItems: 'center' }}>
                 <span style={{ width: 24, height: 24, borderRadius: 999, background: DGREEN, color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>✓</span>
                 <span><strong style={{ display: 'block', color: DGREEN }}>連携済み</strong>
-                  <span style={{ fontSize: 12.5, color: '#6b5f4c' }}>お店のLINEの登録が完了しました</span></span>
+                  <span style={{ fontSize: 12.5, color: '#57503f' }}>お店のLINEの登録が完了しました</span></span>
               </div>
             </BrowserMock>
           </div>
@@ -373,7 +380,7 @@ export default function LineConnectGuideContent() {
                     </div>
                   </div>
                 </div>
-                <figcaption style={{ fontSize: 11.5, color: '#6b5f4c', textAlign: 'center', marginTop: 6 }}>図解（実際の表示と少し違う場合があります）</figcaption>
+                <figcaption style={{ fontSize: 11.5, color: '#57503f', textAlign: 'center', marginTop: 6 }}>図解（実際の表示と少し違う場合があります）</figcaption>
               </figure>
               <BrowserMock url="developers.line.biz/console" title="LINEログイン ＞ LIFF ＞ 追加">
                 <div style={{ display: 'grid', gap: 9 }}>
@@ -425,7 +432,7 @@ export default function LineConnectGuideContent() {
               <div key={n} style={{ border: '1px solid #ddd3c2', borderRadius: 12, padding: 16, textAlign: 'center', background: '#fff' }}>
                 <StepNum n={n} />
                 <strong style={{ display: 'block', color: NAVY, margin: '10px 0 6px' }}>{t}</strong>
-                <span style={{ fontSize: 13, color: '#6b5f4c', lineHeight: 1.7 }}>{b}</span>
+                <span style={{ fontSize: 13, color: '#57503f', lineHeight: 1.7 }}>{b}</span>
               </div>
             ))}
           </div>
