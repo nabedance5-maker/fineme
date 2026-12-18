@@ -13969,6 +13969,7 @@ export default function ProviderDashboardPage() {
           btn.style.display = '';
         }
       } catch { text.textContent = '設定状況を取得できませんでした。'; }
+      loadPayoutSchedule();
     }
     document.getElementById('connect-dashboard-btn')?.addEventListener('click', async (e) => {
       const b = e.currentTarget;
@@ -13981,6 +13982,56 @@ export default function ProviderDashboardPage() {
         else showToast(d.error || 'Stripeの画面を開けませんでした。もう一度お試しください');
       } catch { showToast('通信エラーが発生しました。もう一度お試しください'); }
       b.disabled = false; b.textContent = original;
+    });
+    async function loadPayoutSchedule() {
+      const cur = document.getElementById('payout-schedule-current');
+      const form = document.getElementById('payout-schedule-form');
+      const msg = document.getElementById('payout-schedule-msg');
+      if (!cur || !form) return;
+      try {
+        const res = await fetch('/api/stripe/connect/payout-schedule', { headers: { Authorization: `Bearer ${getSupabaseToken()}` } });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) { cur.textContent = '現在の設定を取得できませんでした。時間をおいてもう一度お試しください。'; form.style.display = 'none'; return; }
+        if (!d.has_account) {
+          cur.textContent = 'カード決済の受け取り設定がまだのため、入金スケジュールは設定できません。上の「カード決済の受け取りを設定する」から始めてください。';
+          form.style.display = 'none'; return;
+        }
+        cur.textContent = '現在の設定：' + (d.schedule_label || '未設定') + (d.payouts_enabled ? '' : '（Stripeの本人確認・口座登録が終わると入金が始まります）');
+        const intervalEl = document.getElementById('payout-interval');
+        const weekdayEl = document.getElementById('payout-weekday');
+        const monthdayEl = document.getElementById('payout-monthday');
+        if (d.schedule?.interval === 'monthly') { intervalEl.value = 'monthly'; if (d.schedule.monthly_anchor) monthdayEl.value = String(d.schedule.monthly_anchor); }
+        else { intervalEl.value = 'weekly'; if (d.schedule?.weekly_anchor) weekdayEl.value = d.schedule.weekly_anchor; }
+        const sync = () => { const m = intervalEl.value === 'monthly'; weekdayEl.style.display = m ? 'none' : ''; monthdayEl.style.display = m ? '' : 'none'; };
+        intervalEl.onchange = sync; sync();
+        form.style.display = 'flex';
+        if (msg) msg.style.display = 'none';
+      } catch { cur.textContent = '現在の設定を取得できませんでした。'; }
+    }
+    document.getElementById('payout-schedule-save')?.addEventListener('click', async (e) => {
+      const b = e.currentTarget;
+      const msg = document.getElementById('payout-schedule-msg');
+      const interval = document.getElementById('payout-interval').value;
+      const body = interval === 'monthly'
+        ? { interval, monthly_anchor: Number(document.getElementById('payout-monthday').value) }
+        : { interval, weekly_anchor: document.getElementById('payout-weekday').value };
+      b.disabled = true; b.textContent = '保存中…';
+      try {
+        const res = await fetch('/api/stripe/connect/payout-schedule', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getSupabaseToken()}` },
+          body: JSON.stringify(body),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(d.error || '保存できませんでした');
+        const cur = document.getElementById('payout-schedule-current');
+        if (cur) cur.textContent = '現在の設定：' + (d.schedule_label || '');
+        if (msg) { msg.textContent = '入金スケジュールを変更しました。次回分から新しい周期で入金されます。'; msg.style.display = ''; }
+        showToast('入金スケジュールを変更しました');
+      } catch (err) {
+        if (msg) { msg.textContent = err.message || '保存できませんでした。もう一度お試しください。'; msg.style.display = ''; }
+      }
+      b.disabled = false; b.textContent = '保存する';
     });
     document.querySelectorAll('[data-tab="billing"]').forEach(btn => btn.addEventListener('click', loadConnectCard));
     {
@@ -21988,6 +22039,31 @@ export default function ProviderDashboardPage() {
             <button type="button" className="btn" id="connect-card-btn" data-stripe-connect-start style={{ alignSelf: 'flex-start', fontSize: '13px', display: 'none' }}>カード決済の受け取りを設定する（Stripe）</button>
             <button type="button" className="btn btn-ghost" id="connect-dashboard-btn" style={{ alignSelf: 'flex-start', fontSize: '13px', display: 'none' }}>入金の確認・振込先口座の変更（Stripe）</button>
             <a href="/provider/money-flow" target="_blank" rel="noopener noreferrer" style={{ fontSize: '13px', fontWeight: 700, color: '#2f4f8f' }}>お客様の代金がいつ・どこへ入るか（お金の流れを図で見る）</a>
+            <div id="payout-schedule-box" style={{ borderTop: '1px solid rgba(26,20,16,0.12)', paddingTop: '12px', display: 'grid', gap: '8px' }}>
+              <h3 style={{ margin: 0, fontSize: '14px' }}>入金スケジュール</h3>
+              <p className="muted" style={{ fontSize: '12.5px', margin: 0, lineHeight: 1.7 }}>徴収した会費などが、選んだ周期でお店の口座に入金されます。標準は毎週金曜日です。入金日が祝日に当たる場合は翌営業日になります。</p>
+              <p id="payout-schedule-current" style={{ fontSize: '13px', margin: 0 }}>現在の設定を確認しています…</p>
+              <div id="payout-schedule-form" style={{ display: 'none', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <select id="payout-interval" aria-label="入金の周期" style={{ fontSize: '13px', padding: '6px 8px' }}>
+                  <option value="weekly">毎週</option>
+                  <option value="monthly">毎月</option>
+                </select>
+                <select id="payout-weekday" aria-label="入金の曜日" style={{ fontSize: '13px', padding: '6px 8px' }}>
+                  <option value="monday">月曜日</option>
+                  <option value="tuesday">火曜日</option>
+                  <option value="wednesday">水曜日</option>
+                  <option value="thursday">木曜日</option>
+                  <option value="friday">金曜日</option>
+                  <option value="saturday">土曜日</option>
+                  <option value="sunday">日曜日</option>
+                </select>
+                <select id="payout-monthday" aria-label="入金の日付" style={{ fontSize: '13px', padding: '6px 8px', display: 'none' }}>
+                  {Array.from({ length: 31 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}日</option>)}
+                </select>
+                <button type="button" className="btn" id="payout-schedule-save" style={{ fontSize: '13px', padding: '6px 14px' }}>保存する</button>
+              </div>
+              <p id="payout-schedule-msg" style={{ fontSize: '12.5px', margin: 0, display: 'none' }}></p>
+            </div>
           </div>
           <div style={{ background: '#2f4f8f', color: '#fff', borderRadius: '12px', padding: '14px 18px', marginBottom: '14px' }}>
             <p style={{ margin: 0, fontSize: '14px', fontWeight: 700, letterSpacing: '0.5px' }}>Finemeとのご契約</p>

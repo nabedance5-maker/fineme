@@ -2,6 +2,7 @@
 // 掲載者のStripe Connectアカウントのステータスを返す
 import Stripe from 'stripe';
 import { getSupabase } from '@/lib/supabase';
+import { scheduleOf, describePayoutSchedule, applyDefaultScheduleIfNeeded } from '@/lib/payout-schedule';
 
 function getStripe() {
   if (!process.env.STRIPE_SECRET_KEY) return null;
@@ -31,7 +32,8 @@ export async function GET(request) {
   }
 
   try {
-    const account = await stripe.accounts.retrieve(provider.stripe_connect_id);
+    let account = await stripe.accounts.retrieve(provider.stripe_connect_id);
+    account = await applyDefaultScheduleIfNeeded(stripe, account);
     // カード決済を受けられれば有効にする。入金先口座の確認（payouts_enabled）は後から終わることが多く、
     // それを待つと回数券・入会がいつまでも公開ページに出なかった（今野さんの店舗 2026-10-27）。入金はStripe側で保留される
     const connected = !!(account.details_submitted && account.charges_enabled);
@@ -51,6 +53,8 @@ export async function GET(request) {
       has_account: true,
       details_submitted: account.details_submitted,
       payouts_enabled: account.payouts_enabled,
+      payout_schedule: scheduleOf(account),
+      payout_schedule_label: describePayoutSchedule(scheduleOf(account)),
     });
   } catch (err) {
     console.error('[connect/status]', err);

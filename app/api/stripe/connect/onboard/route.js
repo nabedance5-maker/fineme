@@ -2,6 +2,7 @@
 // 掲載者のStripe Connectアカウントを作成し、オンボーディングURLを返す
 import Stripe from 'stripe';
 import { getSupabase } from '@/lib/supabase';
+import { DEFAULT_PAYOUT_SCHEDULE, applyDefaultScheduleIfNeeded } from '@/lib/payout-schedule';
 
 function getStripe() {
   if (!process.env.STRIPE_SECRET_KEY) return null;
@@ -39,7 +40,10 @@ export async function POST(request) {
         email: provider.email,
         capabilities: { transfers: { requested: true } },
         business_type: 'individual',
-        metadata: { fineme_provider_id: String(provider.id) },
+        // 入金スケジュールは既定を明示設定する（日本アカウントの既定は手動とされ、未設定だと入金されない恐れがある）。
+        // お店は管理画面「入金スケジュール」で週次／月次を選び直せる。
+        settings: { payouts: { schedule: DEFAULT_PAYOUT_SCHEDULE } },
+        metadata: { fineme_provider_id: String(provider.id), fineme_payout_schedule: 'set' },
       });
       connectId = account.id;
 
@@ -48,6 +52,12 @@ export async function POST(request) {
         .from('providers')
         .update({ stripe_connect_id: connectId, stripe_connect_status: 'pending' })
         .eq('id', provider.id);
+    }
+
+    // 既存アカウントでスケジュール未設定・手動のままなら既定（毎週金曜）を適用する（店が選んだ設定は上書きしない）
+    if (provider.stripe_connect_id) {
+      const existing = await stripe.accounts.retrieve(connectId).catch(() => null);
+      if (existing) await applyDefaultScheduleIfNeeded(stripe, existing);
     }
 
     // オンボーディングリンクを生成
