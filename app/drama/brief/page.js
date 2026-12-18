@@ -13,12 +13,26 @@ export const metadata = {
   robots: { index: false },
 };
 
+// 静的生成にすると、DB障害時に取得が60秒を超えてビルド全体が落ちる
+// （2026-12-18：Supabase障害中に本番デプロイが失敗した直接の原因）。
+// 役者向けブリーフはアクセスが少なく、話数一覧は最新がよいので動的生成にする。
+export const dynamic = 'force-dynamic';
+
 export default async function ActorBriefPage() {
   const supabase = getSupabase();
-  const { data: episodes } = await supabase
-    .from('drama_episodes')
-    .select('episode_no, title')
-    .order('episode_no', { ascending: true });
+  let episodes = null;
+  try {
+    const { data } = await Promise.race([
+      supabase
+        .from('drama_episodes')
+        .select('episode_no, title')
+        .order('episode_no', { ascending: true }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('episodes db timeout')), 6000)),
+    ]);
+    episodes = data;
+  } catch {
+    episodes = null;
+  }
 
   return (
     <>
