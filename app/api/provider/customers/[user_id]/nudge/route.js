@@ -25,7 +25,7 @@ async function __POST(request, { params }) {
   if (!provider?.slug) return Response.json({ error: 'Unauthorized' }, { status: 401 });
   { const locked = planLockedResponse(provider, 'dormant_outreach'); if (locked) return locked; }
 
-  const { message } = await request.json();
+  const { message, with_booking_button: withBookingButton = true } = await request.json();
   if (!message?.trim()) return Response.json({ error: 'message は必須です' }, { status: 400 });
 
   const userId = params.user_id;
@@ -44,9 +44,11 @@ async function __POST(request, { params }) {
   if (!target.lineUserId) return Response.json({ error: 'このお客様はLINE通知の宛先が未設定です' }, { status: 400 });
 
   // 声かけは「戻ってきてもらう」ためのもの。文字だけだと読まれて終わるので、
-  // 前回と同じメニュー・担当を選んだ予約画面へのボタンを添える（でお指摘2026-10-14）
-  const lastMenu = await fetchLastMenu(supabase, provider.id, userId);
-  const action = storeBookingAction(provider, lastMenu, 'store_nudge');
+  // 前回と同じメニュー・担当を選んだ予約画面へのボタンを添える（でお指摘2026-10-14）。
+  // ただしお礼・お詫び・近況確認などでは営業っぽくなって逆効果のため、
+  // 店主が「予約ボタンを付ける」を外した場合はメッセージだけ送る（2026-12-18）。
+  const lastMenu = withBookingButton ? await fetchLastMenu(supabase, provider.id, userId) : null;
+  const action = withBookingButton ? storeBookingAction(provider, lastMenu, 'store_nudge') : null;
   const res = await sendLinePushWithAction(
     target.lineUserId,
     message.trim(),

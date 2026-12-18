@@ -10903,8 +10903,22 @@ export default function ProviderDashboardPage() {
 
       const nudgePreviewEl = document.getElementById('nudge-preview-body');
       const nudgeToEl = document.getElementById('nudge-to');
-      function syncNudgePreview() { if (nudgePreviewEl) nudgePreviewEl.textContent = nudgeTextareaEl.value; }
+      const nudgeBookingBtnEl = document.getElementById('nudge-booking-button');
+      const nudgePreviewBtnEl = document.getElementById('nudge-preview-btn');
+      const nudgePreviewNoteEl = document.getElementById('nudge-preview-note');
+      // 「予約ボタンを付ける」の前回の選択を覚えておく（初期値はオン＝従来通り）
+      const NUDGE_BOOKING_KEY = 'fineme:nudge:booking-button';
+      function syncNudgePreview() {
+        if (nudgePreviewEl) nudgePreviewEl.textContent = nudgeTextareaEl.value;
+        const on = nudgeBookingBtnEl ? nudgeBookingBtnEl.checked : true;
+        if (nudgePreviewBtnEl) nudgePreviewBtnEl.style.display = on ? '' : 'none';
+        if (nudgePreviewNoteEl) nudgePreviewNoteEl.style.display = on ? '' : 'none';
+      }
       nudgeTextareaEl?.addEventListener('input', syncNudgePreview);
+      nudgeBookingBtnEl?.addEventListener('change', () => {
+        try { localStorage.setItem(NUDGE_BOOKING_KEY, nudgeBookingBtnEl.checked ? '1' : '0'); } catch {}
+        syncNudgePreview();
+      });
       function openNudge() {
         if (!currentCustUid || !nudgeModalEl) return;
         if ((window.__providerLocks || {}).dormant_outreach) {
@@ -10916,6 +10930,9 @@ export default function ProviderDashboardPage() {
         const name = c?.customer_name || '';
         if (nudgeToEl) nudgeToEl.textContent = name ? `${name} 様へ` : '';
         nudgeTextareaEl.value = name ? `${name}様、前回のご来店から少し間が空きましたね。その後お変わりありませんか？\nご都合のよいときに、またお待ちしております。` : '';
+        if (nudgeBookingBtnEl) {
+          try { nudgeBookingBtnEl.checked = localStorage.getItem(NUDGE_BOOKING_KEY) !== '0'; } catch { nudgeBookingBtnEl.checked = true; }
+        }
         syncNudgePreview();
         nudgeModalEl.style.display = 'flex';
         nudgeTextareaEl.focus();
@@ -10933,7 +10950,7 @@ export default function ProviderDashboardPage() {
         const message = nudgeTextareaEl.value.trim();
         if (!message) { showToast('メッセージを入力してください'); return; }
         nudgeSendBtn.disabled = true;
-        const res = await fetch(`/api/provider/customers/${currentCustUid}/nudge`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ message }) });
+        const res = await fetch(`/api/provider/customers/${currentCustUid}/nudge`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ message, with_booking_button: nudgeBookingBtnEl ? nudgeBookingBtnEl.checked : true }) });
         const data = await res.json();
         nudgeSendBtn.disabled = false;
         showToast(res.ok ? '送信しました' : `送信エラー：${data.error || '不明'}`);
@@ -20806,12 +20823,17 @@ export default function ProviderDashboardPage() {
             <p id="nudge-to" style={{ margin: '0 0 8px', fontSize: '13px', fontWeight: 700, color: '#84651a' }}></p>
             <p className="muted" style={{ fontSize: '12px', margin: '0 0 10px' }}>店舗の公式LINE連携済みならそちらから、未連携ならFineme公式LINEから届きます。</p>
             <textarea id="nudge-message-textarea" style={{ width: '100%', minHeight: '90px', fontSize: '13px', padding: '8px', border: '1px solid #e5e7eb', borderRadius: '8px', boxSizing: 'border-box' }} placeholder="メッセージを入力してください"></textarea>
+            {/* お礼・お詫び・近況確認では予約ボタンが営業っぽくなるため付けない選択もできる（2026-12-18） */}
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', marginTop: '10px', cursor: 'pointer' }}>
+              <input type="checkbox" id="nudge-booking-button" defaultChecked />
+              予約ボタンを付ける
+            </label>
             <div className="fx-line-preview">
               <div className="fx-line-preview-head">LINEで届く内容</div>
               <div className="fx-line-preview-body" id="nudge-preview-body"></div>
               {/* 声かけは戻ってきてもらうためのもの。予約ボタンが自動で添えられることを見せる（2026-10-14） */}
-              <div className="fx-line-preview-btn">予約する</div>
-              <p className="fx-line-preview-note">予約ボタンが一緒に届きます。前回のメニュー・担当が選ばれた状態で予約画面が開きます（オンライン予約・リクエスト受付、または外部の予約ページを設定している場合）。</p>
+              <div className="fx-line-preview-btn" id="nudge-preview-btn">予約する</div>
+              <p className="fx-line-preview-note" id="nudge-preview-note">予約ボタンが一緒に届きます。前回のメニュー・担当が選ばれた状態で予約画面が開きます（オンライン予約・リクエスト受付、または外部の予約ページを設定している場合）。</p>
             </div>
             <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
               <button type="button" className="btn" id="nudge-send-btn">送信する</button>
