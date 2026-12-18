@@ -14,11 +14,16 @@ export const revalidate = 300; // 5分キャッシュ
 async function getApprovedVoices() {
   try {
     const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
-    const { data } = await db
-      .from('mirror_feedback')
-      .select('text, lp_meta')
-      .eq('lp_approved', true)
-      .order('created_at', { ascending: false });
+    // DB障害時に静的生成が止まってビルドが落ちないよう、取得に6秒の上限を付ける
+    // （2026-12-18：Supabase障害中に本番デプロイのビルドが失敗した）。
+    const { data } = await Promise.race([
+      db
+        .from('mirror_feedback')
+        .select('text, lp_meta')
+        .eq('lp_approved', true)
+        .order('created_at', { ascending: false }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('voices db timeout')), 6000)),
+    ]);
     return (data || []).map(v => ({ text: v.text, meta: v.lp_meta || null }));
   } catch {
     return [];
