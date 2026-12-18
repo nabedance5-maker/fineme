@@ -103,8 +103,9 @@ export async function GET(request) {
     await Promise.allSettled(jobs);
     console.error('[uptime-check] down', JSON.stringify(down));
   }
-  // 店舗への知らせ（2026-12-18 でお指示）：ログイン・データの入口が止まったら登録店舗へメールし、
-  // 復旧時にも知らせる。文面は「サイトのセキュリティチェックのため一時停止中」で統一（lib/incident-notify）。
+  // 店舗への知らせ（2026-12-18 でお指示）：ログイン・データの入口が20分以上止まり続けた場合だけ
+  // 登録店舗へメールし（検知時はまず自動再起動を試すため、すぐには知らせない）、
+  // 店舗へ知らせた場合だけ復旧時にも知らせる。文面は「サイトのセキュリティチェックのため一時停止中」で統一（lib/incident-notify）。
   // 平常時は宛先をDBの外（Resendの連絡先）へ同期しておく。障害中はDBから宛先を読めないため。
   // 送るかどうかは送信履歴で判定するので、毎回呼んでも重複しない。
   let providerNotice = null;
