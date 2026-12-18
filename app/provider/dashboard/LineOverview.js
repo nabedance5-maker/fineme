@@ -36,6 +36,13 @@ const CSS = `
 .lov-qr-main { flex: 1 1 260px; display: grid; gap: 8px; }
 .lov-qr code { background: #f3f4f6; color: #111827; padding: 5px 8px; border-radius: 6px; font-size: 12px; word-break: break-all; }
 .lov-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.lov-invite { border: 1.5px solid #c9a84c; background: #fffbeb; border-radius: 12px; padding: 16px; display: grid; gap: 10px; }
+.lov-invite b { font-size: 13.5px; }
+.lov-invite label { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: rgba(26,20,16,.7); }
+.lov-invite input, .lov-invite textarea { width: 100%; box-sizing: border-box; border: 1px solid rgba(26,20,16,.25); border-radius: 8px; padding: 9px 11px; font-size: 13.5px; line-height: 1.7; background: #fff; color: #1a1410; font-family: inherit; }
+.lov-invite textarea { min-height: 190px; resize: vertical; }
+.lov-confirm { border: 1px solid rgba(26,20,16,.2); background: #fff; border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px; }
+.lov-btn:disabled, .lov-ghost:disabled { opacity: .5; cursor: default; }
 .lov button:focus-visible { outline: 2px solid #2f4f8f; outline-offset: 2px; }
 `;
 
@@ -49,6 +56,26 @@ export default function LineOverview() {
   const [d, setD] = useState(null);
   const [qr, setQr] = useState('');
   const [copied, setCopied] = useState(false);
+  // 連携案内メール（2026-12-18）：宛先・下書きは自動で用意され、店主は確認・編集・承認だけ
+  const [invite, setInvite] = useState(null);
+  const [subject, setSubject] = useState('');
+  const [bodyText, setBodyText] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [inviteMsg, setInviteMsg] = useState('');
+
+  const loadInvite = useCallback(async () => {
+    const t = getToken();
+    if (!t) return;
+    try {
+      const r = await fetch('/api/provider/line-channel/invite-email', { headers: { Authorization: `Bearer ${t}` } });
+      if (!r.ok) { setInvite(null); return; }
+      const j = await r.json();
+      setInvite(j);
+      setSubject(s => s || j.subject || '');
+      setBodyText(s => s || j.body_text || '');
+    } catch { setInvite(null); }
+  }, []);
 
   const load = useCallback(async () => {
     const t = getToken();
@@ -74,6 +101,27 @@ export default function LineOverview() {
     import('qrcode').then(m => (m.default || m).toDataURL(url, { width: 300, margin: 1, color: { dark: '#0a0f1e', light: '#ffffff' } })).then(x => { if (!off) setQr(x); }).catch(() => {});
     return () => { off = true; };
   }, [url, s1]);
+
+  useEffect(() => { if (s1) loadInvite(); }, [s1, loadInvite]);
+
+  const sendInvite = async () => {
+    const t = getToken();
+    if (!t || sending) return;
+    setSending(true); setInviteMsg('送信しています…（人数が多いと1分ほどかかります）');
+    try {
+      const r = await fetch('/api/provider/line-channel/invite-email', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subject: subject.trim(), body_text: bodyText.trim() }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setInviteMsg(j.error || '送信できませんでした'); setConfirming(false); return; }
+      setConfirming(false);
+      setInviteMsg(`送信しました：メール ${j.email_sent}名${j.skipped + j.failed ? `（届けられなかった方 ${j.skipped + j.failed}名）` : ''}。配信履歴にも残っています。`);
+      loadInvite();
+    } catch { setInviteMsg('送信できませんでした。時間をおいてもう一度お試しください'); setConfirming(false); }
+    finally { setSending(false); }
+  };
 
   const s2 = s1 && d.linked > 0;
   const s3 = s2 && d.unlinked === 0;
@@ -125,6 +173,43 @@ export default function LineOverview() {
           <p>「集客」＞「紹介QR」は、お客様にNew Me Log（来店の記録帳）へ登録してもらうための別のQRコードです。LINEの連携には、こちらのQRコードを使ってください。</p>
         </div>
       </div>
+      {s1 && invite && (
+        <div className="lov-invite" id="lov-invite">
+          <b>来店を待たずに案内する：連携案内をメールで一斉送信</b>
+          {invite.target_count > 0 ? (
+            <>
+              <p>送る相手は自動で絞っています：LINE未連携でメールアドレスがあるお客様 <b>{invite.target_count}名</b>
+                {invite.excluded_recent > 0 ? `（直近${invite.recent_days}日以内に案内済みの${invite.excluded_recent}名は除いています）` : ''}。
+                件名と本文は下書きを用意しました。確認して、必要なら直して、送信を承認するだけです。</p>
+              <label>件名
+                <input value={subject} onChange={e => setSubject(e.target.value)} maxLength={120} disabled={sending} />
+              </label>
+              <label>本文
+                <textarea value={bodyText} onChange={e => setBodyText(e.target.value)} maxLength={4000} disabled={sending} />
+              </label>
+              {!confirming ? (
+                <div className="lov-acts">
+                  <button type="button" className="lov-btn" disabled={sending || !subject.trim() || !bodyText.trim()} onClick={() => setConfirming(true)}>送る前の確認へ</button>
+                </div>
+              ) : (
+                <div className="lov-confirm">
+                  <b>この内容で今すぐ送信しますか？</b>
+                  <p>送る相手：{invite.target_count}名（LINE未連携でメールアドレスがあるお客様）</p>
+                  <p>件名：{subject.trim()}</p>
+                  <p>送ったあとは取り消せません。</p>
+                  <div className="lov-acts">
+                    <button type="button" className="lov-btn" disabled={sending} onClick={sendInvite}>{sending ? '送信しています…' : `${invite.target_count}名に送信する`}</button>
+                    <button type="button" className="lov-ghost" disabled={sending} onClick={() => setConfirming(false)}>戻って直す</button>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <p>いま送る相手はいません（LINE未連携でメールアドレスがあるお客様がいないか、直近{invite.recent_days}日以内に案内済みです）。新しいお客様が増えたら、ここから同じように送れます。</p>
+          )}
+          {inviteMsg && <p role="status">{inviteMsg}</p>}
+        </div>
+      )}
     </section>
   );
 }

@@ -447,12 +447,15 @@ export default function LineConnectGuideContent() {
           <div className="lcg-grid3">
             <div style={{ border: '1px solid #ddd3c2', borderRadius: 12, padding: 18 }}>
               <div style={{ textAlign: 'center' }}><StepNum n="6" /></div>
-              <strong style={{ display: 'block', textAlign: 'center', color: NAVY, margin: '10px 0 8px' }}>ステップ2：QRコードで案内する</strong>
+              <strong style={{ display: 'block', textAlign: 'center', color: NAVY, margin: '10px 0 8px' }}>ステップ2：QRコードとメールで案内する</strong>
               <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.85, color: '#57503f' }}>
                 管理画面「顧客 ＞ LINE連携」のお客様用QRコードを店頭に置きます
                 （<a href="/provider/log-toolkit?kind=line">店頭用に印刷</a>もできます）。
                 お客様が読み取りFinemeにログイン（はじめての方は登録）すると連携され、
                 メンバー一覧に「お店のLINE 済」と出ます。
+                来店を待たずに案内したい時は、同じ画面の「連携案内をメールで一斉送信」から送れます。
+                送る相手（LINE未連携でメールアドレスがあるお客様）と下書きは自動で用意されるので、
+                確認して、必要なら直して、送信を承認するだけです。
               </p>
             </div>
             <div style={{ border: '1px solid #ddd3c2', borderRadius: 12, padding: 18 }}>
