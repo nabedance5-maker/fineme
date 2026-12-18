@@ -205,3 +205,28 @@
   .playBody { padding: 10px 16px 12px; }
   .safety { margin-top: 18px; }
 }
+
+/* スマホ横画面（高さが小さい。2026-12-18 今野くん実機）：動画・種目名・時計・操作ボタンが
+   スクロールなしで収まるよう、さらに詰める。タブレット横（高さ1000pxまで）の指定より後に置く */
+@media (orientation: landscape) and (max-height: 520px) {
+  .header { padding: 2px 16px; }
+  .brand { font-size: 16px; }
+  .headerLink { padding: 4px; font-size: 15px; }
+  .main { padding: 6px 16px 16px; }
+  .h1 { font-size: 19px; margin: 0 0 4px; }
+  .tabs { margin: 4px 0 8px; }
+  .tabs .choice { min-height: 40px; }
+  .auto { gap: 6px; }
+  .autoWide { grid-template-columns: 3fr 2fr; align-items: start; }
+  .autoWide .frameBox { max-height: 42dvh; }
+  .step { font-size: 13px; }
+  .playName { font-size: 20px; margin: 0 0 2px; }
+  .playMeta { font-size: 16px; line-height: 1.4; }
+  .phase { font-size: 17px; }
+  .clock { font-size: 44px; }
+  .next { font-size: 15px; }
+  .controls { padding: 4px 0; bottom: 4px; }
+  .controls .btn, .controls .btnPrimary { min-height: 44px; padding: 6px 8px; font-size: 16px; }
+  .playBody { padding: 8px 14px 10px; }
+  .safety { margin-top: 12px; }
+}
