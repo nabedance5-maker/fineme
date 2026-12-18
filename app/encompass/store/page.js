@@ -6,13 +6,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import s from '../encompass.module.css';
 import { api, logout } from '@/lib/encompass/client';
-import { totalMinutes } from '@/lib/encompass/menu';
+import { LIMITS, totalMinutes } from '@/lib/encompass/menu';
 
 const linkBtn = { display: 'inline-flex', alignItems: 'center', textDecoration: 'none' };
 const fmtDate = iso => { try { return new Date(iso).toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' }); } catch { return ''; } };
 
-function MenuRow({ m, onToggleBoard, onDelete, showCustomer }) {
+function MenuRow({ m, onToggleBoard, onDelete, onRename, showCustomer }) {
   const [asking, setAsking] = useState(false); // 「本当に消しますか？」を画面の中に出す（端末の確認窓は見落としやすいため）
+  const [renaming, setRenaming] = useState(false); // 名前を変える（2026-12-18 今野くん要望）
+  const [newName, setNewName] = useState('');
+  const [busy, setBusy] = useState(false);
   return (
     <li className={s.listItem} style={{ gridTemplateColumns: '1fr' }}>
       <div className={s.cardName}>{m.title || '名前なし'}</div>
@@ -24,11 +27,24 @@ function MenuRow({ m, onToggleBoard, onDelete, showCustomer }) {
       <div className={s.row}>
         <Link href={`/encompass/play?id=${m.id}`} className={`${s.btnPrimary} ${s.small}`} style={linkBtn}>はじめる</Link>
         <Link href={`/encompass/builder?id=${m.id}`} className={`${s.btn} ${s.small}`} style={linkBtn}>直す</Link>
+        <button type="button" className={`${s.btn} ${s.small}`} onClick={() => { setRenaming(true); setNewName(m.title || ''); setAsking(false); }}>名前を変える</button>
         {!m.customer_ref && (
           <button type="button" className={`${s.btn} ${s.small}`} onClick={() => onToggleBoard(m)}>{m.on_board ? 'タブレットから外す' : 'タブレットに出す'}</button>
         )}
         <button type="button" className={`${s.btnGhost} ${s.small}`} onClick={() => setAsking(true)}>消す</button>
       </div>
+      {renaming && (
+        <div style={{ marginTop: 10 }}>
+          <label className={s.field} style={{ marginBottom: 8 }}>
+            <span>新しい名前（例：お客様の名前）</span>
+            <input className={`${s.input} ${s.inputWide}`} value={newName} maxLength={LIMITS.title} autoFocus onChange={e => setNewName(e.target.value)} />
+          </label>
+          <div className={s.row}>
+            <button type="button" className={`${s.btnPrimary} ${s.small}`} disabled={!newName.trim() || busy} onClick={async () => { setBusy(true); const ok = await onRename(m, newName.trim()); setBusy(false); if (ok) setRenaming(false); }}>{busy ? '変えています' : 'この名前にする'}</button>
+            <button type="button" className={`${s.btn} ${s.small}`} onClick={() => setRenaming(false)}>やめる</button>
+          </div>
+        </div>
+      )}
       {asking && (
         <div className={s.confirmBox} role="alertdialog" aria-label="消す確認">
           <div style={{ fontWeight: 700 }}>「{m.title || '名前なし'}」を本当に消しますか？消すと元に戻せません。</div>
@@ -93,7 +109,7 @@ function BoardLink({ can }) {
   );
 }
 
-function Customers({ menus, onToggleBoard, onDelete }) {
+function Customers({ menus, onToggleBoard, onDelete, onRename }) {
   const [list, setList] = useState(null);
   const [q, setQ] = useState('');
   const [cur, setCur] = useState(null);
@@ -119,7 +135,7 @@ function Customers({ menus, onToggleBoard, onDelete }) {
         </div>
         <h3 className={s.h2} style={{ fontSize: 20 }}>この方のメニュー</h3>
         {theirs.length ? (
-          <ul className={s.list}>{theirs.map(m => <MenuRow key={m.id} m={m} onToggleBoard={onToggleBoard} onDelete={onDelete} />)}</ul>
+          <ul className={s.list}>{theirs.map(m => <MenuRow key={m.id} m={m} onToggleBoard={onToggleBoard} onDelete={onDelete} onRename={onRename} />)}</ul>
         ) : <p className={s.note}>まだありません。</p>}
         <h3 className={s.h2} style={{ fontSize: 20 }}>やった記録</h3>
         {logs === null ? <p className={s.note}>読み込んでいます</p> : logs.length ? (
@@ -167,6 +183,12 @@ export default function Store() {
     if (r.ok) setMenus(list => list.map(x => (x.id === m.id ? { ...x, ...r.data.menu } : x)));
     else window.alert(r.data.error || '変えられませんでした');
   };
+  const rename = async (m, title) => {
+    const r = await api(`/menus/${m.id}`, { method: 'PATCH', body: { title } });
+    if (r.ok) { setMenus(list => list.map(x => (x.id === m.id ? { ...x, ...r.data.menu } : x))); return true; }
+    window.alert(r.data.error || '名前を変えられませんでした');
+    return false;
+  };
   const remove = async m => {
     const r = await api(`/menus/${m.id}`, { method: 'DELETE' });
     if (r.ok) setMenus(list => list.filter(x => x.id !== m.id));
@@ -207,12 +229,12 @@ export default function Store() {
       </div>
 
       {menus === null ? <p className={s.note}>読み込んでいます</p> : tab === 'customers' ? (
-        <Customers menus={menus} onToggleBoard={toggleBoard} onDelete={remove} />
+        <Customers menus={menus} onToggleBoard={toggleBoard} onDelete={remove} onRename={rename} />
       ) : (
         (() => {
           const list = tab === 'board' ? onBoard : shared;
           if (!list.length) return <p className={s.note}>{tab === 'board' ? 'タブレットに出しているメニューはまだありません。メニューの「タブレットに出す」を押すと、ここに並びます。' : 'まだメニューがありません。上のボタンから作ってください。'}</p>;
-          return <ul className={s.list}>{list.map(m => <MenuRow key={m.id} m={m} onToggleBoard={toggleBoard} onDelete={remove} />)}</ul>;
+          return <ul className={s.list}>{list.map(m => <MenuRow key={m.id} m={m} onToggleBoard={toggleBoard} onDelete={remove} onRename={rename} />)}</ul>;
         })()
       )}
 
