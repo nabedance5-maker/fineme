@@ -5,7 +5,7 @@ import ServiceStatusBanner from './ServiceStatusBanner';
 export default function ProviderLayout({ children }) {
   return (
     <>
-      <ServiceStatusBanner />
+      <ServiceStatusBanner variant="admin" />
       <DemoBanner />
       {children}
       <ProviderConsultantMount />
