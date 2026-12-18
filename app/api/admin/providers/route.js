@@ -8,6 +8,7 @@ import { getSupabase } from '@/lib/supabase';
 import { sendProviderLoginInvite } from '@/lib/provider-login-invite';
 import { checkReferralCode } from '@/lib/referral-code';
 import { sendProviderStartEmail } from '@/lib/email';
+import { notifyPartnerOfRegistration } from '@/lib/partner-notify';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 
@@ -109,6 +110,12 @@ export async function POST(request) {
 
     if (inquiry_id) {
       await supabase.from('provider_inquiries').update({ provider_id: data.id, status: 'done' }).eq('id', inquiry_id);
+    }
+
+    // 紹介パートナーへ登録を即時通知（2026-12-18）。失敗しても登録は止めない
+    if (rc.code) {
+      try { await notifyPartnerOfRegistration(supabase, { referredBy: rc.code, providerName: name }); }
+      catch (e) { console.error('[partner notify]', e?.message); }
     }
 
     let inviteError = null;
