@@ -118,7 +118,15 @@ export async function GET(request) {
           .eq('status', 'active');
         if (providers?.length) await syncProviderContacts(providers);
       }
-      providerNotice = await notifyProvidersOfIncident(supabaseDown);
+      // 復旧の判定は公式ステータスではなく実接続で。復旧を知らせる直前に、20秒おいて
+      // ログイン・データの入口へもう一度実接続し、両方通った時だけ知らせる
+      // （2026-12-18：公式が修正展開完了と言ってもFineme側はタイムアウトが続いていた）。
+      const confirmHealthy = async () => {
+        await new Promise(r => setTimeout(r, 20000));
+        const again = await run();
+        return again.filter(r => r.name.includes('Supabase')).every(r => r.ok);
+      };
+      providerNotice = await notifyProvidersOfIncident(supabaseDown, fetch, confirmHealthy);
       if (providerNotice.sent) console.error('[uptime-check] provider notice', JSON.stringify(providerNotice));
     } catch (e) {
       console.error('[uptime-check] provider notice failed', e.message);
