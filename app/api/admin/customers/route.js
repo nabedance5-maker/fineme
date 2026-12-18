@@ -1,5 +1,9 @@
 // GET /api/admin/customers?provider_id=&q= → 全店舗（または1店舗）の顧客一覧（運営用）
-// 会員（New Me Log連携）と非会員（店舗が手入力）を同じ形で返す。会員番号は店舗内連番で、
+// 会員（New Me Log連携・予約・入会・回数券・カルテ・基本情報・店舗LINE連携のいずれかで
+// 店舗とつながっている方）と非会員（店舗が手入力）を同じ形で返す。
+// 店舗側メンバー一覧（/api/provider/customers）と同じ母集団にする。以前はNew Me Log
+// （user_service_logs）だけを見ていたため、無料体験の予約だけ・LINE連携だけの方が
+// 運営の顧客管理に出てこなかった（2026-12-18 店舗報告）。会員番号は店舗内連番で、
 // 未採番の顧客はこの取得時に採番する（店舗側の一覧と同じ採番ロジック・lib/customer-numbers.js）。
 export const dynamic = 'force-dynamic';
 import { getSupabase } from '@/lib/supabase';
@@ -38,7 +42,11 @@ export async function GET(request) {
   const slugs = providers.map(p => p.slug).filter(Boolean);
   const ids = providers.map(p => p.id);
 
-  const [{ data: logs, error: logErr }, { data: manuals, error: manErr }] = await Promise.all([
+  const [
+    { data: logs, error: logErr }, { data: manuals, error: manErr },
+    { data: reservations }, { data: memberships }, { data: packages },
+    { data: kartes }, { data: custProfiles }, { data: lineLinks },
+  ] = await Promise.all([
     supabase.from('user_service_logs')
       .select('user_id, provider_slug, last_visit, created_at')
       .in('provider_slug', slugs)
@@ -49,6 +57,24 @@ export async function GET(request) {
       .in('provider_id', ids)
       .order('created_at', { ascending: true })
       .limit(20000),
+    supabase.from('reservations')
+      .select('provider_id, user_id, user_name, created_at')
+      .in('provider_id', ids).not('user_id', 'is', null).limit(20000),
+    supabase.from('provider_memberships')
+      .select('provider_id, user_id, last_name, first_name, created_at')
+      .in('provider_id', ids).neq('status', 'draft').limit(20000),
+    supabase.from('customer_packages')
+      .select('provider_id, user_id, created_at')
+      .in('provider_id', ids).not('user_id', 'is', null).limit(20000),
+    supabase.from('provider_karte_entries')
+      .select('provider_id, user_id, created_at')
+      .in('provider_id', ids).not('user_id', 'is', null).limit(20000),
+    supabase.from('provider_customer_profiles')
+      .select('provider_id, user_id, created_at')
+      .in('provider_id', ids).not('user_id', 'is', null).limit(20000),
+    supabase.from('provider_customer_line_links')
+      .select('provider_id, user_id, linked_at')
+      .in('provider_id', ids).limit(20000),
   ]);
   if (logErr) return Response.json({ error: logErr.message }, { status: 500 });
   if (manErr) return Response.json({ error: manErr.message }, { status: 500 });
@@ -64,6 +90,27 @@ export async function GET(request) {
     if (l.last_visit && (!cur.lastVisit || l.last_visit > cur.lastVisit)) cur.lastVisit = l.last_visit;
     prov[l.user_id] = cur;
   });
+
+  // New Me Log以外でつながっている会員も同じ集約に入れる（店舗側一覧と母集団を揃える）
+  const slugById = Object.fromEntries(providers.map(p => [p.id, p.slug]));
+  const fallbackNames = {};
+  const touch = (providerId, userId, at, name) => {
+    const slug = slugById[providerId];
+    if (!slug || !userId) return;
+    const prov = (memberByProvider[slug] = memberByProvider[slug] || {});
+    const t = at ? new Date(at).getTime() : Date.now();
+    const cur = prov[userId] || { firstSeen: t, lastVisit: null };
+    if (t < cur.firstSeen) cur.firstSeen = t;
+    prov[userId] = cur;
+    if (name && !fallbackNames[userId]) fallbackNames[userId] = name;
+  };
+  (reservations || []).forEach(x => touch(x.provider_id, x.user_id, x.created_at, x.user_name));
+  (memberships || []).forEach(x => touch(x.provider_id, x.user_id, x.created_at,
+    [x.last_name, x.first_name].filter(Boolean).join(' ') || null));
+  (packages || []).forEach(x => touch(x.provider_id, x.user_id, x.created_at));
+  (kartes || []).forEach(x => touch(x.provider_id, x.user_id, x.created_at));
+  (custProfiles || []).forEach(x => touch(x.provider_id, x.user_id, x.created_at));
+  (lineLinks || []).forEach(x => touch(x.provider_id, x.user_id, x.linked_at));
 
   const allUserIds = [...new Set(Object.values(memberByProvider).flatMap(m => Object.keys(m)))];
   const nameMap = {};
@@ -88,7 +135,7 @@ export async function GET(request) {
       customers.push({
         kind: 'member', key: `m:${p.id}:${uid}`,
         provider_id: p.id, provider_name: p.name,
-        user_id: uid, name: nameMap[uid] || '(名前未設定)',
+        user_id: uid, name: nameMap[uid] || fallbackNames[uid] || '(名前未設定)',
         member_number: numbers.user[uid] ?? null,
         last_visit: members[uid].lastVisit,
       });
