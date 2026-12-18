@@ -3,7 +3,13 @@
 // 店舗の公式LINE連携ガイド（掲載者向け）。
 // 2026-12-18: 資料「Fineme公式LINE連携ガイド」と同じ構成・図解に統一。
 // 全体像 → 準備と4つの値 → 手順1〜5 → ステップ2・3 → 完了チェック/FAQ。
-// 画面図は実画面のラベルに合わせた図解（モック）で、実スクリーンショットではない。
+// 手順1・2・4は実画面キャプチャ（screenshot1〜4.js、Finemeの設定画面を例に撮影）。
+// 手順3（Fineme管理画面）は未撮影のため図解モックのまま（復旧後に実画面へ差し替え）。
+
+import { STEP1_SHOT } from './screenshot1';
+import { STEP2_SHOT } from './screenshot2';
+import { STEP4_PROVIDER_SHOT } from './screenshot3';
+import { STEP4_LIFF_SHOT } from './screenshot4';
 
 const NAVY = '#16283f';
 const GOLD = '#b08a4f';
@@ -47,6 +53,36 @@ function BrowserMock({ url, title, children }) {
         画面の図解（実際の表示と少し違う場合があります）
       </figcaption>
     </figure>
+  );
+}
+
+function RealShot({ src, alt, badges = [], caption = '実際の画面（Finemeの設定画面を例に撮影）', children }) {
+  return (
+    <figure style={{ margin: 0 }}>
+      <div style={{ position: 'relative', border: '1px solid #ddd3c2', borderRadius: 12, overflow: 'hidden', background: '#fff' }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt={alt} style={{ display: 'block', width: '100%', height: 'auto' }} />
+        {badges.map((b) => (
+          <span key={b.n} style={{
+            position: 'absolute', left: b.left, top: b.top, transform: 'translate(-50%, -50%)',
+            width: 22, height: 22, borderRadius: 999, background: '#b24036', color: '#fff',
+            border: '2px solid #fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            fontSize: 12, fontWeight: 700,
+          }}>{b.n}</span>
+        ))}
+      </div>
+      <figcaption style={{ fontSize: 11.5, color: '#57503f', textAlign: 'center', marginTop: 6 }}>{caption}</figcaption>
+      {children}
+    </figure>
+  );
+}
+
+function ShotCallout({ title, children }) {
+  return (
+    <div style={{ background: '#e8f8ee', border: '1px solid #ddd3c2', borderRadius: 10, padding: '12px 16px', marginTop: 10, lineHeight: 1.75, fontSize: 13.5, color: INK }}>
+      <strong style={{ color: DGREEN, display: 'block', marginBottom: 4 }}>{title}</strong>
+      {children}
+    </div>
   );
 }
 
@@ -247,25 +283,14 @@ export default function LineConnectGuideContent() {
               <li style={{ display: 'flex', gap: 12 }}><StepNum n="3" /><span><strong>「利用する」を押す</strong><br />
                 「Messaging APIを利用する」を押して有効化します。無料プランでも有効化でき、一度きりの設定です。</span></li>
             </ol>
-            <BrowserMock url="manager.line.biz" title="LINE Official Account Manager">
-              <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr', gap: 14 }}>
-                <div style={{ background: '#f0eade', borderRadius: 8, padding: 8, display: 'grid', gap: 6, fontSize: 12.5 }}>
-                  <span style={{ padding: '5px 8px' }}>ホーム</span>
-                  <span style={{ padding: '5px 8px' }}>応答設定</span>
-                  <span style={{ padding: '5px 8px', background: NAVY, color: '#fff', borderRadius: 6, fontWeight: 700 }}>設定</span>
-                </div>
-                <div style={{ display: 'grid', gap: 8 }}>
-                  <strong style={{ color: NAVY }}>設定</strong>
-                  <span style={{ border: '1px solid #ddd3c2', borderRadius: 8, padding: '7px 12px', fontSize: 13 }}>アカウント設定</span>
-                  <span style={{ border: `1.5px solid ${GREEN}`, background: '#e8f8ee', borderRadius: 8, padding: '7px 12px', fontSize: 13, fontWeight: 700, color: DGREEN }}>
-                    Messaging API<Badge n="2" />
-                  </span>
-                  <span style={{ background: GREEN, color: '#fff', borderRadius: 999, padding: '8px 12px', fontSize: 13, fontWeight: 700, textAlign: 'center' }}>
-                    Messaging APIを利用する<Badge n="3" />
-                  </span>
-                </div>
-              </div>
-            </BrowserMock>
+            <RealShot src={STEP1_SHOT} alt="LINE Official Account Manager 設定＞Messaging API（ステータス：利用中）"
+              badges={[{ n: '2', left: '9%', top: '66%' }, { n: '3', left: '38%', top: '86%' }]}>
+              <ShotCallout title="「ステータス：利用中」なら有効化済みです">
+                初めて設定する場合は、この画面に「Messaging APIを利用する」ボタンが出ます。押して進めると、ステータスが「利用中」に変わります。
+                有効化の途中で「プロバイダー」を選ぶ画面が出ます。お店（会社）の名前で新しく作るのが基本で、後から変更できません。
+                LINE Developersを初めて使う場合は、開発者情報の登録画面も出ます。
+              </ShotCallout>
+            </RealShot>
           </div>
         </section>
 
@@ -281,23 +306,13 @@ export default function LineConnectGuideContent() {
               <li style={{ display: 'flex', gap: 12 }}><StepNum n="3" /><span><strong>全体をコピー</strong><br />
                 表示された長い英数字を、最初から最後までコピーします。前後に空白を入れないでください。</span></li>
             </ol>
-            <BrowserMock url="developers.line.biz/console" title="LINE Developers コンソール">
-              <div style={{ display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap' }}>
-                <span style={{ background: '#f0eade', borderRadius: 6, padding: '5px 12px', fontSize: 12.5, color: '#57503f' }}>チャネル基本設定</span>
-                <span style={{ background: NAVY, color: '#fff', borderRadius: 6, padding: '5px 12px', fontSize: 12.5, fontWeight: 700 }}>Messaging API設定</span>
-                <span style={{ background: '#f0eade', borderRadius: 6, padding: '5px 12px', fontSize: 12.5, color: '#57503f' }}>LIFF</span>
-              </div>
-              <strong style={{ color: NAVY }}>チャネルアクセストークン（長期）</strong>
-              <div style={{ display: 'flex', gap: 10, marginTop: 10, alignItems: 'center' }}>
-                <span style={{ flex: 1, border: '1px solid #ddd3c2', borderRadius: 8, padding: '8px 12px', fontSize: 13, color: '#57503f' }}>（まだ発行されていません）</span>
-                <span style={{ background: GREEN, color: '#fff', borderRadius: 999, padding: '8px 22px', fontWeight: 700, fontSize: 13.5 }}>発行</span>
-                <Badge n="2" />
-              </div>
-              <div style={{ background: '#e8f8ee', border: '1px solid #ddd3c2', borderRadius: 8, padding: '10px 14px', marginTop: 12, fontSize: 13 }}>
-                <strong style={{ color: DGREEN }}>発行後：長い英数字が表示されます</strong><br />
-                <span style={{ color: '#57503f' }}>xK9f…（例）　← 全体をコピー</span>
-              </div>
-            </BrowserMock>
+            <RealShot src={STEP2_SHOT} alt="LINE Developersコンソール Messaging API設定タブ（Channel access token）"
+              badges={[{ n: '2', left: '6%', top: '93%' }]}>
+              <ShotCallout title="この見出しの下が発行場所です">
+                「Channel access token (long-lived)」の下に「発行」ボタン（発行済みの場合は長い英数字の値）が出ます。
+                値全体をコピーしてください。この画面例では、合い言葉である値そのものは写していません。
+              </ShotCallout>
+            </RealShot>
           </div>
           <p style={{ margin: 0, lineHeight: 1.8 }}>
             <strong style={{ color: '#b24036' }}>注意：</strong>
@@ -357,33 +372,15 @@ export default function LineConnectGuideContent() {
                 右の入力値で「追加」すると「liff-」で始まるLIFF IDが出ます。コピーして、管理画面「顧客 ＞ LINE連携」のLIFF ID欄に貼り付け、「保存して確認する」を押します。</span></li>
             </ol>
             <div className="stack" style={{ gap: 16 }}>
-              <figure style={{ margin: 0 }}>
-                <div style={{ border: '1px solid #ddd3c2', borderRadius: 12, background: '#fff', padding: 16 }}>
-                  <strong style={{ color: NAVY }}>LINE Developers の中身</strong>
-                  <div style={{ background: '#f0eade', border: `1px solid ${GOLD}`, borderRadius: 10, padding: 14, marginTop: 10 }}>
-                    <strong style={{ fontSize: 13.5, color: NAVY }}>プロバイダー（会社名・店舗名の見出し）</strong>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 10, alignItems: 'center', marginTop: 10 }}>
-                      <div style={{ background: '#fff', border: '1px solid #ddd3c2', borderRadius: 8, padding: 10, fontSize: 13 }}>
-                        <strong style={{ display: 'block', color: NAVY }}>Messaging API</strong>
-                        手順2のチャネル<br />
-                        <strong style={{ color: '#b24036' }}>LIFFは直接作れません</strong>
-                      </div>
-                      <span style={{ color: GOLD, fontWeight: 700, fontSize: 18 }}>→</span>
-                      <div style={{ background: '#e8f8ee', border: `1.5px solid ${GREEN}`, borderRadius: 8, padding: 10, fontSize: 13 }}>
-                        <strong style={{ display: 'block', color: DGREEN }}>LINEログイン</strong>
-                        新しく作る<br />
-                        <strong style={{ color: DGREEN }}>こちらにLIFFを追加</strong>
-                      </div>
-                    </div>
-                    <div style={{ background: NAVY, color: '#fff', borderRadius: 8, padding: '9px 14px', marginTop: 12, fontSize: 13, fontWeight: 700 }}>
-                      同じプロバイダーの中なら、お客様のIDは自動で同じになります
-                    </div>
-                  </div>
+              <RealShot src={STEP4_PROVIDER_SHOT} alt="LINE Developers プロバイダー画面（チャネル一覧）"
+                badges={[{ n: '2', left: '10%', top: '16%' }, { n: '3', left: '11%', top: '68%' }]}>
+                <div style={{ background: NAVY, color: '#fff', borderRadius: 10, padding: '12px 16px', marginTop: 10, fontSize: 13.5, fontWeight: 700, lineHeight: 1.7 }}>
+                  同じプロバイダーの中なら、お客様のIDは自動で同じになります。
+                  Messaging APIチャネルには直接LIFFを追加できないため、「LINEログイン」チャネル側に作ります。
                 </div>
-                <figcaption style={{ fontSize: 11.5, color: '#57503f', textAlign: 'center', marginTop: 6 }}>図解（実際の表示と少し違う場合があります）</figcaption>
-              </figure>
-              <BrowserMock url="developers.line.biz/console" title="LINEログイン ＞ LIFF ＞ 追加">
-                <div style={{ display: 'grid', gap: 9 }}>
+              </RealShot>
+              <RealShot src={STEP4_LIFF_SHOT} alt="LINE Developers LIFF追加画面（Add a LIFF app）">
+                <div style={{ display: 'grid', gap: 9, marginTop: 12 }}>
                   {[
                     ['LIFFアプリ名', '任意（例：Fineme連携）'],
                     ['サイズ', 'Full'],
@@ -395,12 +392,12 @@ export default function LineConnectGuideContent() {
                       <strong style={{ fontSize: 13, color: NAVY }}>{a}</strong>
                       <span style={{
                         border: '1px solid #ddd3c2', borderRadius: 8, padding: '6px 12px', fontSize: 13,
-                        background: a === 'エンドポイントURL' ? '#e8f8ee' : '#fff', wordBreak: 'break-all',
+                        background: a === 'エンドポイントURL' ? '#e8f8ee' : '#fff', wordBreak: 'break-all', color: INK,
                       }}>{b}</span>
                     </div>
                   ))}
                 </div>
-              </BrowserMock>
+              </RealShot>
             </div>
           </div>
           <p style={{ margin: 0, lineHeight: 1.85 }}>
