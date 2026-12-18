@@ -333,8 +333,10 @@ export default function LineConnectGuideContent() {
                 作成した「LINEログイン」チャネルの「リンクされたLINE公式アカウント」にお店の公式アカウントを指定してから、友だち追加オプションをOnにします。未リンクのままOnにするとエラーの原因になります。</span></li>
               <li style={{ display: 'flex', gap: 12 }}><StepNum n="5" /><span><strong>LIFFを追加して、LIFF IDを登録</strong><br />
                 右の入力値で「追加」すると「liff-」で始まるLIFF IDが出ます。コピーして、管理画面「顧客 ＞ LINE連携」のLIFF ID欄に貼り付け、「保存して確認する」を押します。</span></li>
-              <li style={{ display: 'flex', gap: 12 }}><StepNum n="6" /><span><strong>チャネルを「公開済み」にする【必須】</strong><br />
-                チャネル上部の「開発中」を押して「公開済み」に変更します。開発中のままだと店主のテストは通ってもお客様が使えません。公開は取り消せません。</span></li>
+              <li style={{ display: 'flex', gap: 12 }}><StepNum n="6" /><span><strong>チャネルを「公開済み」にする【必須・忘れやすい】</strong><br />
+                ①「LINEログイン」チャネルを開く（Messaging API側ではありません）②チャネル名の横の「開発中（Developing）」を押す
+                ③確認画面で「公開」を押す ④表示が「公開済み（Published）」に変わったことを目で確認する。
+                開発中のままだと、店主のテストは通ってもお客様全員が連携できません。公開は取り消せません。</span></li>
             </ol>
             <div className="stack" style={{ gap: 16 }}>
               <RealShot src={STEP4_PROVIDER_SHOT} alt="LINE Developers プロバイダー画面（チャネル一覧）"
@@ -344,7 +346,8 @@ export default function LineConnectGuideContent() {
                   Messaging APIチャネルには直接LIFFを追加できないため、「LINEログイン」チャネル側に作ります。
                 </div>
               </RealShot>
-              <RealShot src={STEP4_LIFF_SHOT} alt="LINE Developers LIFF追加画面（Add a LIFF app）">
+              <RealShot src={STEP4_LIFF_SHOT} alt="LINE Developers LIFF追加画面（Add a LIFF app）。チャネル名の横に Developing と表示されている"
+                badges={[{ n: '6', left: '21.5%', top: '14.5%' }]}>
                 <div style={{ display: 'grid', gap: 9, marginTop: 12 }}>
                   {[
                     ['LIFFアプリ名', '任意（例：Fineme連携）'],
@@ -373,7 +376,7 @@ export default function LineConnectGuideContent() {
           <p style={{ margin: 0, lineHeight: 1.85 }}>
             <strong>必須の順序：</strong>公式アカウントのリンク → 友だち追加オプションOn の順で進めてください。
             リンクしておくと、お客様がページを開いた時に友だち追加も案内され、通知が届きやすくなります。
-            最後にチャネルを「公開済み」にするところまでが手順4です。
+            最後にチャネルを「公開済み」にし、その表示を目で確認するところまでが手順4です。
             ここが一番つまずきやすい所です。難しければ、ここから先はFinemeサポートが代行します。
           </p>
         </section>
@@ -400,6 +403,9 @@ export default function LineConnectGuideContent() {
             ))}
           </div>
           <div style={{ background: '#fcf0ee', border: '1px solid #e8c4be', borderRadius: 10, padding: '12px 16px', lineHeight: 1.85 }}>
+            <strong style={{ color: '#b24036' }}>注意：店主のテストだけでは不十分です。</strong>
+            ご自身のテストが成功しても完了ではありません。「開発中」のままでも店主は通ります。
+            チャネルが「公開済み」か目で確認し、できれば店主以外のLINEでもQR連携を試してください。<br />
             <strong style={{ color: '#b24036' }}>届かない時の見分け方：</strong>
             「まだ連携されていません」→ 手順2・3が未完了です。
             「送信に失敗しました」→ 多くは友だち追加がまだです（友だち追加していない相手には送れません）。
@@ -464,7 +470,7 @@ export default function LineConnectGuideContent() {
               {[
                 '管理画面で「連携済み」と出ている',
                 'LIFF IDを入れて「保存して確認する」が通った',
-                'LINEログインチャネルが「公開済み」になっている',
+                'LINEログインチャネルが「公開済み」と表示されている（目で確認した）',
                 'テスト送信がご自身のLINEに届いた',
                 'お客様用QRコードが表示されている',
               ].map((c) => (
@@ -489,7 +495,7 @@ export default function LineConnectGuideContent() {
               <dt>Q. LIFFのページに「LINEログインチャネルを使用してください」と出ます</dt>
               <dd>正常です。手順4の通り、同じプロバイダー内に新しく「LINEログイン」チャネルを作成し、そちらでLIFFを作成してください。</dd>
               <dt>Q. 店主のテストは通るのに、お客様が連携できません</dt>
-              <dd>LINEログインチャネルが「開発中」のままです。チャネル上部の「開発中」を押して「公開済み」に変更してください。</dd>
+              <dd>公開忘れが最有力です。「LINEログイン」チャネル名の横が「開発中」なら押して確認画面で「公開」を選び、「公開済み」表示を確認してください。</dd>
               <dt>Q. 無料のLINE公式アカウントでも使えますか？</dt>
               <dd>使えます。Messaging APIの有効化だけ行っていただければ設定可能です。</dd>
               <dt>Q. 設定が難しくて自分ではできません／連携をやめたい</dt>
