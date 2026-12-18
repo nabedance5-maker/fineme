@@ -30,24 +30,42 @@ const STATIC_PAGES = [
   { url: '/belle/journal', priority: 0.8, changeFrequency: 'daily' },
 ];
 
+// DBが落ちている間もビルド・再生成を止めない（2026-12-18：Supabase障害中に
+// 本番デプロイのビルドが失敗し、紹介パートナー通知の反映が止まった）。
+// 取得に失敗・タイムアウトしたら固定ページ分だけのサイトマップを返す。
+function withTimeout(promise, ms = 8000) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('sitemap db timeout')), ms)),
+  ]);
+}
+
 export default async function sitemap() {
+  const staticUrls = STATIC_PAGES.map(p => ({
+    url: `${BASE_URL}${p.url}`,
+    lastModified: new Date(),
+    priority: p.priority,
+    changeFrequency: p.changeFrequency,
+  }));
+
+  try {
   const supabase = getSupabase();
 
   // ガイド記事（固定分＋週1でAIが足した分）
-  const [shopGuides, partnerGuides] = await Promise.all([getGuides('shop'), getGuides('partner')]);
+  const [shopGuides, partnerGuides] = await withTimeout(Promise.all([getGuides('shop'), getGuides('partner')]));
   const guideUrls = [
     ...shopGuides.map((a) => ({ url: `${BASE_URL}${SHOP_GUIDE_BASE}/${a.slug}`, lastModified: a.updated ? new Date(a.updated) : new Date(), priority: 0.7, changeFrequency: 'monthly' })),
     ...partnerGuides.map((a) => ({ url: `${BASE_URL}${PARTNER_GUIDE_BASE}/${a.slug}`, lastModified: a.updated ? new Date(a.updated) : new Date(), priority: 0.6, changeFrequency: 'monthly' })),
   ];
 
-  const [providersRes, affiliatesRes, featuresRes] = await Promise.all([
+  const [providersRes, affiliatesRes, featuresRes] = await withTimeout(Promise.all([
     // providers に status の列は無い（公開は published。2026-12-01 まで毎回エラーで店舗ページがサイトマップに入っていなかった）
     supabase.from('providers').select('slug, updated_at').eq('published', true).or('admin_hidden.eq.false,admin_hidden.is.null'),
     supabase.from('affiliates').select('slug, updated_at').eq('is_active', true),
     // track を含めて取得する（含めないと女性向けBelle記事が/feature/配下の
     // 誤ったURLでサイトマップに登録されてしまう・2026-10-01発見・修正）
     supabase.from('features').select('slug, updated_at, track').eq('status', 'published'),
-  ]);
+  ]));
 
   const providerUrls = (providersRes.data || []).map(p => ({
     url: `${BASE_URL}/provider/${p.slug}`,
@@ -70,12 +88,9 @@ export default async function sitemap() {
     changeFrequency: 'monthly',
   }));
 
-  const staticUrls = STATIC_PAGES.map(p => ({
-    url: `${BASE_URL}${p.url}`,
-    lastModified: new Date(),
-    priority: p.priority,
-    changeFrequency: p.changeFrequency,
-  }));
-
   return [...staticUrls, ...guideUrls, ...providerUrls, ...affiliateUrls, ...featureUrls];
+  } catch (e) {
+    console.error('[sitemap] DB取得に失敗、固定ページのみで生成:', e?.message);
+    return staticUrls;
+  }
 }
