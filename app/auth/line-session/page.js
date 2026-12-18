@@ -10,7 +10,10 @@ import { syncLocalAttributesToServer } from '@/lib/attributes';
 const sb = createClient(
   'https://qsfpzlvucqzmjldshwwd.supabase.co',
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFzZnB6bHZ1Y3F6bWpsZHNod3dkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI5ODM1MzIsImV4cCI6MjA4ODU1OTUzMn0.9mBlP8-0l9jotex_UkX7Ba8ZodYtailaxoK_RIy3Kq8',
-  { auth: { detectSessionInUrl: true, persistSession: true } }
+  // ハッシュの token_hash は下で明示的に verifyOtp するため、自動検出は切る。
+  // 自動検出が有効だと、token_hash だけのハッシュを「トークン無し」として
+  // 処理してURLを書き換える競合が起き得る（2026-12-18 再調査）。
+  { auth: { detectSessionInUrl: false, persistSession: true } }
 );
 
 async function syncLocalDiagnosis(accessToken) {
@@ -32,10 +35,12 @@ export default function LineSessionPage() {
     const hashError = hashParams.get('error_code') || hashParams.get('error');
 
     // 失敗の切り分け用に、トークンを含まない情報だけサーバーへ残す（2026-12-18）
-    function reportFailure(code) {
+    function reportFailure(code, detail) {
       try {
         const body = JSON.stringify({
           code,
+          stage: 'line-session',
+          detail: detail ? String(detail).slice(0, 200) : null,
           has_token_hash: !!hashParams.get('token_hash'),
           has_access_token: !!hashParams.get('access_token'),
           hash_error: hashError || null,
@@ -52,12 +57,15 @@ export default function LineSessionPage() {
       // ブラウザ等でハッシュが引き継がれず、サーバー上はサインイン済みなのに
       // 画面だけ session_not_found になるケースがあった。
       const tokenHash = hashParams.get('token_hash');
+      let verifyError = null;
       if (tokenHash) {
         try {
           const { data, error } = await sb.auth.verifyOtp({ token_hash: tokenHash, type: 'magiclink' });
           if (!error && data?.session) { done = true; return handleSessionReady(data.session); }
+          verifyError = error?.code || error?.message || 'verify_failed';
           console.error('[line-session] verifyOtp failed:', error?.message);
         } catch (e) {
+          verifyError = e?.message || 'verify_exception';
           console.error('[line-session] verifyOtp error:', e?.message);
         }
       }
@@ -86,11 +94,12 @@ export default function LineSessionPage() {
       done = true;
       setStatus('ログインに失敗しました。もう一度お試しください。');
       const code = hashError === 'otp_expired' ? 'session_expired' : 'session_not_found';
-      reportFailure(code);
+      reportFailure(code, verifyError);
       setTimeout(() => { window.location.href = `/login?line_error=${code}`; }, 2000);
     }
 
     async function handleSessionReady(session) {
+      try { window.history.replaceState(null, '', window.location.pathname + window.location.search); } catch {}
       setStatus('診断データを同期しています...');
       // 同期に失敗してもログイン自体は止めない
       try { await syncLocalDiagnosis(session.access_token); } catch {}

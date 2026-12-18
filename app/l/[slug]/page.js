@@ -88,7 +88,21 @@ export default function LineConnectPage(props) {
         try { sessionStorage.removeItem(`fineme:l-agreed:${slug}`); } catch {}
         if (!cancelled) setStatus('done');
       } catch (e) {
-        if (!cancelled) { setStatus('error'); setErrorMsg(e.message); }
+        // 切り分け用に、トークンを含まない情報だけサーバーへ残す（2026-12-18 再調査：
+        // 店舗側LIFFチャネルが「開発中」のままだと店主以外はここで失敗するが、
+        // 従来は画面の文言しか手がかりが無かった）
+        try {
+          const body = JSON.stringify({
+            code: 'store_line_link_failed',
+            stage: 'liff-link',
+            slug,
+            detail: `${e?.code || ''} ${e?.message || ''}`.trim().slice(0, 200),
+            // eslint-disable-next-line no-undef
+            is_in_client: typeof liff !== 'undefined' && liff.isInClient ? liff.isInClient() : null,
+          });
+          if (navigator.sendBeacon) navigator.sendBeacon('/api/auth/line-session-error', new Blob([body], { type: 'application/json' }));
+        } catch {}
+        if (!cancelled) { setStatus('error'); setErrorMsg(e.code ? `${e.message}（${e.code}）` : e.message); }
       }
     })();
 
