@@ -15,7 +15,7 @@ export async function GET(request, { params }) {
 
   // state に署名を付ける（lib/oauth-state.js。2026-11-11 セキュリティ点検）
   const state = signState({ link_staff_token: token });
-  // 通知（push）は公式アカウントの友だちにしか届かないため、友だち追加も促す
-  const url = lineAuthorizeUrl({ redirectUri: 'https://fineme.me/api/auth/line-callback', state, botPrompt: true });
+  // bot_prompt（友だち追加オプション）は付けない（理由は /api/me/line-connect のコメント参照。2026-12-18）
+  const url = lineAuthorizeUrl({ redirectUri: 'https://fineme.me/api/auth/line-callback', state });
   return Response.redirect(url);
 }
