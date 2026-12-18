@@ -32,6 +32,8 @@ export default function LineConnectPage(props) {
   const [providerName, setProviderName] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [agreed, setAgreed] = useState(false);
+  const [lineLoginLinked, setLineLoginLinked] = useState(true);
+  const [linkingLogin, setLinkingLogin] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,10 +80,11 @@ export default function LineConnectPage(props) {
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
           body: JSON.stringify({ provider_slug: slug, store_line_user_id: profile.userId }),
         });
+        const d = await res.json().catch(() => ({}));
         if (!res.ok) {
-          const d = await res.json().catch(() => ({}));
           throw new Error(d.error || '連携に失敗しました');
         }
+        setLineLoginLinked(!!d.line_login_linked);
         try { sessionStorage.removeItem(`fineme:l-agreed:${slug}`); } catch {}
         if (!cancelled) setStatus('done');
       } catch (e) {
@@ -94,10 +97,28 @@ export default function LineConnectPage(props) {
 
   // 連携完了後、呼び出し元（New Me Log）へ自動で戻す。少しだけ完了メッセージを見せてから遷移する
   useEffect(() => {
-    if (status !== 'done' || !returnUrl) return;
+    if (status !== 'done' || !returnUrl || !lineLoginLinked) return;
     const t = setTimeout(() => { window.location.href = returnUrl; }, 1400);
     return () => clearTimeout(t);
-  }, [status, returnUrl]);
+  }, [status, returnUrl, lineLoginLinked]);
+
+  // 店舗連携のあと、Finemeへの「LINEでログイン」用連携も続けて行う。
+  // 店舗の公式LINEとの連携だけではLINEログインで同じアカウントに入れないため
+  // （2026-12-18 店舗報告：連携できてもLINEログインできない）。
+  async function startLineLoginLink() {
+    setLinkingLogin(true);
+    try {
+      const { data: { session } } = await _sb.auth.getSession();
+      if (!session) throw new Error('ログインし直してください');
+      const r = await fetch('/api/me/line-connect', { method: 'POST', headers: { Authorization: `Bearer ${session.access_token}` } });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.url) throw new Error(d.error || 'LINE連携を開始できませんでした');
+      window.location.href = d.url;
+    } catch (e) {
+      setLinkingLogin(false);
+      setStatus('error'); setErrorMsg(e.message);
+    }
+  }
 
   function loadLiffSdk() {
     return new Promise((resolve, reject) => {
@@ -150,8 +171,21 @@ export default function LineConnectPage(props) {
             <p>{providerName}の公式LINEと連携しました。</p>
             <p className="muted" style={{ fontSize: '13px' }}>
               これで、New Me Logの次回タイミングのお知らせがこの店舗の公式LINEから届くようになります。
-              {returnUrl ? '（自動的に元の画面へ戻ります…）' : ''}
+              {returnUrl && lineLoginLinked ? '（自動的に元の画面へ戻ります…）' : ''}
             </p>
+            {!lineLoginLinked && (
+              <>
+                <p className="muted" style={{ fontSize: '13px', lineHeight: 1.8 }}>
+                  あわせて、Finemeへの「LINEでログイン」も使えるようにしておくと、次回からはパスワードなしで同じアカウントに入れます。
+                </p>
+                <p>
+                  <button type="button" className="btn" disabled={linkingLogin} onClick={startLineLoginLink}>
+                    {linkingLogin ? '移動中…' : 'LINEでログインできるようにする'}
+                  </button>
+                </p>
+                {returnUrl && <p><a href={returnUrl}>あとで設定する（元の画面へ戻る）</a></p>}
+              </>
+            )}
           </>
         )}
 

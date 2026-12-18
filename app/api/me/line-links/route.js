@@ -44,5 +44,15 @@ export async function POST(request) {
     .upsert({ provider_id: provider.id, user_id: user.id, store_line_user_id, linked_at: new Date().toISOString() }, { onConflict: 'provider_id,user_id' });
 
   if (error) return Response.json({ error: error.message }, { status: 500 });
-  return Response.json({ ok: true });
+
+  // 店舗の公式LINEとの連携（このAPI）と、Finemeへの「LINEでログイン」用の連携
+  // （profiles.line_user_id、Fineme公式チャネル）は別物。店舗連携だけでは
+  // LINEログインで同じアカウントに入れないため（2026-12-18 店舗報告）、
+  // ログイン用連携が済んでいるかを返し、画面側で続けて案内できるようにする。
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('line_user_id')
+    .eq('id', user.id)
+    .maybeSingle();
+  return Response.json({ ok: true, line_login_linked: !!profile?.line_user_id });
 }
