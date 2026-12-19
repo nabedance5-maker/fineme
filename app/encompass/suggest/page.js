@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import s from '../encompass.module.css';
 import { EXERCISE_BY_ID, PARTS, PART_COLOR, POSTURE_LABEL } from '@/lib/encompass/exercises';
 import PartTag from '../PartTag';
-import { EXPERIENCE, GENDERS, GOALS, PAINS, doseText, secText, encodeMenu, saveMenu, suggestMenu, totalMinutes } from '@/lib/encompass/menu';
+import { EXPERIENCE, GENDERS, GOALS, LIMITS, PAINS, doseText, secText, encodeMenu, saveMenu, suggestMenu, totalMinutes } from '@/lib/encompass/menu';
 import { levelText } from '@/lib/encompass/resistance';
 import { api } from '@/lib/encompass/client';
 
@@ -36,6 +36,8 @@ export default function Suggest() {
   const [wobbly, setWobbly] = useState(false); // ふらつきやすい（バランスに不安がある）
   const [savedMsg, setSavedMsg] = useState('');
   const [saving, setSaving] = useState(false); // お店に直接保存している間（二重送信防止）
+  // 保存する時のメニュー名。未編集なら自動生成名に追従し、編集したらその名前を使う（案を作り直して自動生成名が変わったら、古い編集は捨てて新しい自動生成名に戻す）
+  const [titleEdit, setTitleEdit] = useState(null); // { base: 編集時の自動生成名, value: 入力した名前 }
   // お店の画面から来た時（?store=1・&customer=）は、案をお店のメニューとして保存する方へ進める
   const [storeQs, setStoreQs] = useState('');
   useEffect(() => {
@@ -62,6 +64,8 @@ export default function Suggest() {
   const result = name === 'result'
     ? suggestMenu({ minutes, parts, goal, experience, age: toNum(age), gender, heightCm: toNum(height), weightKg, pains, wobbly })
     : null;
+  const menuTitle = result && titleEdit?.base === result.menu.title ? titleEdit.value : (result?.menu.title ?? '');
+  const saveTitle = menuTitle.trim() || result?.menu.title;
 
   // おまかせの案を、直さずそのままお店のメニューとして保存する
   const saveToStore = async () => {
@@ -70,7 +74,7 @@ export default function Suggest() {
     const customerRef = new URLSearchParams(storeQs).get('customer');
     const r = await api('/menus', {
       method: 'POST',
-      body: { title: result.menu.title, items: result.menu.items, on_board: false, customer_ref: customerRef || null },
+      body: { title: saveTitle, items: result.menu.items, on_board: false, customer_ref: customerRef || null },
     });
     setSaving(false);
     if (!r.ok) { setSavedMsg(r.data.error || '保存できませんでした'); return; }
@@ -194,12 +198,18 @@ export default function Suggest() {
                 })}
               </ol>
               <p className={s.note}>レベルは目安です。最初は低い方から。最後はトレーナーが決めてください。</p>
+              {storeQs && (
+                <label className={s.field} style={{ marginTop: 16 }}>
+                  <span>メニューの名前</span>
+                  <input className={`${s.input} ${s.inputWide}`} value={menuTitle} maxLength={LIMITS.title} placeholder={result.menu.title} onChange={e => setTitleEdit({ base: result.menu.title, value: e.target.value })} />
+                </label>
+              )}
               <div className={s.row} style={{ marginTop: 16 }}>
                 <button type="button" className={s.btnPrimary} onClick={() => router.push(`/encompass/play?m=${encodeMenu(result.menu)}`)}>はじめる</button>
                 {storeQs ? (
                   <>
                     <button type="button" className={s.btn} disabled={saving} onClick={saveToStore}>{saving ? '保存しています' : 'お店に保存'}</button>
-                    <button type="button" className={s.btn} disabled={saving} onClick={() => router.push(`/encompass/builder?${storeQs}&m=${encodeMenu(result.menu)}`)}>直してからお店に保存</button>
+                    <button type="button" className={s.btn} disabled={saving} onClick={() => router.push(`/encompass/builder?${storeQs}&m=${encodeMenu({ ...result.menu, title: saveTitle })}`)}>直してからお店に保存</button>
                   </>
                 ) : (
                   <>
