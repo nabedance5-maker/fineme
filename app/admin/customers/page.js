@@ -145,7 +145,7 @@ export default function AdminCustomersPage() {
           <select value={kind} onChange={e => setKind(e.target.value)} style={{ ...input, flex: '0 1 170px' }}>
             <option value="">種類：すべて</option>
             <option value="member">会員</option>
-            <option value="manual">非会員</option>
+            <option value="manual">Fineme未登録</option>
             <option value="linked">会員に紐付け済み</option>
             <option value="unlinked">店舗未連携</option>
           </select>
@@ -178,7 +178,7 @@ export default function AdminCustomersPage() {
                 {c.kind === 'member' && <span style={badge('#d1fae5', '#065f46')}>会員</span>}
                 {c.kind === 'manual' && !c.linked_user_id && (
                   <>
-                    <span style={badge('#fef3c7', '#92400e')}>非会員</span>
+                    <span style={badge('#fef3c7', '#92400e')}>Fineme未登録</span>
                     <button type="button" className="btn btn-ghost" style={{ fontSize: 12, padding: '4px 10px', color: '#111' }} onClick={() => openLink(c)}>会員と紐付ける</button>
                   </>
                 )}

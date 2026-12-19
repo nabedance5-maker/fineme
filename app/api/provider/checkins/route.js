@@ -41,7 +41,7 @@ export async function GET(request) {
 
   const result = rows.map(r => ({
     ...r,
-    customer_name: r.user_id ? (nameMap[r.user_id] || '(名前未設定)') : `${r.offline_member_name || '(非会員)'}（非会員）`,
+    customer_name: r.user_id ? (nameMap[r.user_id] || '(名前未設定)') : `${r.offline_member_name || '(名前未設定)'}（Fineme未登録）`,
   }));
   return Response.json(result);
 }
@@ -110,7 +110,7 @@ async function __POST(request) {
       .select()
       .single();
     if (error) return Response.json({ error: error.message }, { status: 500 });
-    return Response.json({ ...row, customer_name: `${offline_member_name.trim()}（非会員）` });
+    return Response.json({ ...row, customer_name: `${offline_member_name.trim()}（Fineme未登録）` });
   }
 
   return Response.json({ error: 'codeまたはoffline_member_nameが必要です' }, { status: 400 });

@@ -81,7 +81,7 @@ async function __POST(request) {
     const rows = ids.map(uid => {
       const c = cpU[uid]; const s = st[uid] || {};
       return ['会員', ...line(c, lbU[uid], { name: [profOf[uid]?.last_name, profOf[uid]?.first_name].filter(Boolean).join(' ') || profOf[uid]?.display_name || '' }), memOf[uid] || '', s.visits || 0, s.last || '', lineStore.has(uid) ? 'お店のLINE' : profOf[uid]?.line_user_id ? 'FinemeのLINE' : '', ''];
-    }).concat(manual.filter(m => !m.linked_user_id).map(m => ['非会員', ...line(cpM[m.id], lbM[m.id], { name: m.display_name }), '', 0, '', '', m.memo || '']));
+    }).concat(manual.filter(m => !m.linked_user_id).map(m => ['Fineme未登録', ...line(cpM[m.id], lbM[m.id], { name: m.display_name }), '', 0, '', '', m.memo || '']));
     body = csv(head, rows);
   } else if (b.type === 'reservations') {
     const rows = await all(() => supabase.from('reservations').select('reserved_date, confirmed_date, start_time, confirmed_time, user_name, user_contact, service_name, staff_id, status, price, created_at').eq('provider_id', pid)
