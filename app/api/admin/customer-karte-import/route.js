@@ -1,0 +1,231 @@
+// POST   /api/admin/customer-karte-import → 運営代行: 非会員顧客1人分のカルテ一括取り込み
+// DELETE /api/admin/customer-karte-import → 上記で作った分の取り消し
+// GET    /api/admin/customer-karte-import?provider_id=&manual_customer_id= → 件数照合
+// 店舗パスワードを受け取らず、運営が店舗ID指定で初期設定を代行するための入口（2026-12-19）。
+// dry_run で件数だけ確認でき、同名の非会員顧客が既にいれば 409 で止める（二重投入防止）。
+// 途中で失敗したら、この投入で作った分を消してからエラーを返す。
+export const dynamic = 'force-dynamic';
+export const maxDuration = 120;
+import { getSupabase } from '@/lib/supabase';
+import { ensureManualLinked } from '@/lib/customer-accounts';
+
+const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
+const ADMIN_KEY = process.env.ADMIN_API_KEY || '';
+
+function checkAdmin(request) {
+  const key = request.headers.get('x-admin-key') || request.headers.get('x-internal-key');
+  return key && ADMIN_KEY && key === ADMIN_KEY;
+}
+const jstNoon = d => `${d}T12:00:00+09:00`;
+
+async function rollback(created) {
+  const errors = [];
+  const del = async (table, col, val) => {
+    if (!val) return;
+    const { error } = await supabase.from(table).delete().eq(col, val);
+    if (error) errors.push(`${table}: ${error.message}`);
+  };
+  if (created.customer_package_id) await del('package_usages', 'customer_package_id', created.customer_package_id);
+  await del('customer_packages', 'id', created.customer_package_id);
+  await del('provider_karte_entries', 'manual_customer_id', created.manual_customer_id);
+  await del('provider_customer_profiles', 'manual_customer_id', created.manual_customer_id);
+  if (created.user_id) await del('provider_customer_profiles', 'user_id', created.user_id);
+  await del('provider_manual_customers', 'id', created.manual_customer_id);
+  for (const fid of created.field_ids || []) await del('provider_karte_fields', 'id', fid);
+  await del('service_packages', 'id', created.service_package_id);
+  await del('provider_tickets', 'id', created.ticket_id);
+  return errors;
+}
+
+export async function POST(request) {
+  if (!checkAdmin(request)) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  const body = await request.json().catch(() => ({}));
+  const { provider_id, dry_run, customer, fields, entries, package: pkg } = body;
+  if (!provider_id || !customer?.name?.trim() || !Array.isArray(entries)) {
+    return Response.json({ error: 'provider_id / customer.name / entries は必須です' }, { status: 400 });
+  }
+  const { data: provider } = await supabase.from('providers').select('id, slug, plan').eq('id', provider_id).maybeSingle();
+  if (!provider) return Response.json({ error: '店舗が見つかりません' }, { status: 404 });
+
+  const name = customer.name.trim();
+  const { data: dup } = await supabase.from('provider_manual_customers')
+    .select('id').eq('provider_id', provider_id).eq('display_name', name);
+  if (dup?.length) {
+    return Response.json({ error: '同名の非会員顧客が既に存在します', duplicate_count: dup.length }, { status: 409 });
+  }
+
+  const fieldLabels = (fields || []).map(f => f.label).filter(Boolean);
+  const { data: existingFields } = await supabase.from('provider_karte_fields')
+    .select('id, label, field_type, sort_order').eq('provider_id', provider_id);
+  const summary = {
+    provider_slug: provider.slug,
+    entries: entries.length,
+    date_from: entries.length ? entries.map(e => e.date).sort()[0] : null,
+    date_to: entries.length ? entries.map(e => e.date).sort().at(-1) : null,
+    fields: fieldLabels.map(label => ({
+      label,
+      filled: entries.filter(e => e.measures?.[label] != null).length,
+      exists: (existingFields || []).some(f => f.label === label),
+    })),
+    package: pkg ? { name: pkg.name, total_sessions: pkg.total_sessions, used: (pkg.used_dates || []).length,
+      remaining: pkg.total_sessions - (pkg.used_dates || []).length } : null,
+  };
+  if (dry_run) return Response.json({ dry_run: true, ...summary });
+
+  const created = { field_ids: [] };
+  try {
+    // カルテ項目（測定）: 同名があれば再利用、無ければ number 型で作成
+    const fieldIdByLabel = {};
+    let sortOrder = Math.max(0, ...(existingFields || []).map(f => f.sort_order || 0));
+    for (const label of fieldLabels) {
+      const hit = (existingFields || []).find(f => f.label === label);
+      if (hit) { fieldIdByLabel[label] = hit.id; continue; }
+      const { data, error } = await supabase.from('provider_karte_fields')
+        .insert({ provider_id, label, field_type: 'number', sort_order: ++sortOrder }).select('id').single();
+      if (error) throw new Error(`karte_fields: ${error.message}`);
+      fieldIdByLabel[label] = data.id;
+      created.field_ids.push(data.id);
+    }
+
+    const { data: mc, error: mcErr } = await supabase.from('provider_manual_customers')
+      .insert({ provider_id, display_name: name, memo: customer.memo || null }).select('id').single();
+    if (mcErr) throw new Error(`manual_customers: ${mcErr.message}`);
+    created.manual_customer_id = mc.id;
+
+    if (customer.birthday) {
+      const { error } = await supabase.from('provider_customer_profiles')
+        .insert({ provider_id, manual_customer_id: mc.id, birthday: customer.birthday, updated_by: '運営代行取り込み' });
+      if (error) throw new Error(`customer_profiles: ${error.message}`);
+    }
+
+    const rows = entries.map(e => ({
+      provider_id,
+      manual_customer_id: mc.id,
+      note: e.note || null,
+      menu_name: e.menu_name || null,
+      custom_values: Object.fromEntries(fieldLabels
+        .filter(l => e.measures?.[l] != null)
+        .map(l => [fieldIdByLabel[l], e.measures[l]])),
+      created_at: jstNoon(e.date),
+    }));
+    for (let i = 0; i < rows.length; i += 100) {
+      const { error } = await supabase.from('provider_karte_entries').insert(rows.slice(i, i + 100));
+      if (error) throw new Error(`karte_entries: ${error.message}`);
+    }
+
+    let packageResult = null;
+    if (pkg) {
+      // 回数券の種類: 同名・同回数があれば再利用、無ければチケットと一緒に作成
+      let { data: sp } = await supabase.from('service_packages')
+        .select('id, name, total_sessions, ticket_id').eq('provider_id', provider_id)
+        .eq('name', pkg.name).eq('total_sessions', pkg.total_sessions).maybeSingle();
+      if (!sp) {
+        const { data: tk, error: tkErr } = await supabase.from('provider_tickets')
+          .insert({ provider_id, name: pkg.name }).select('id').single();
+        if (tkErr) throw new Error(`provider_tickets: ${tkErr.message}`);
+        created.ticket_id = tk.id;
+        const { data, error } = await supabase.from('service_packages').insert({
+          provider_id, name: pkg.name, total_sessions: pkg.total_sessions,
+          price: Number.isFinite(pkg.price) ? pkg.price : null,
+          validity_days: null, expires_on: null, package_type: 'fixed_count', ticket_id: tk.id,
+        }).select('id, name, total_sessions, ticket_id').single();
+        if (error) throw new Error(`service_packages: ${error.message}`);
+        sp = data;
+        created.service_package_id = sp.id;
+      }
+      const linked = await ensureManualLinked(provider_id, mc.id).catch(e => ({ error: e.message }));
+      if (linked.error) throw new Error(`ensureManualLinked: ${linked.error}`);
+      created.user_id = linked.userId;
+      const { data: cp, error: cpErr } = await supabase.from('customer_packages').insert({
+        provider_id, package_id: sp.id, user_id: linked.userId, package_name: sp.name,
+        total_sessions: sp.total_sessions, package_type: 'fixed_count',
+        purchased_at: pkg.purchased_at ? jstNoon(pkg.purchased_at) : null,
+        expires_at: null, ticket_id: sp.ticket_id || null, source: 'import',
+      }).select('id').single();
+      if (cpErr) throw new Error(`customer_packages: ${cpErr.message}`);
+      created.customer_package_id = cp.id;
+      const usages = (pkg.used_dates || []).map(d => ({ customer_package_id: cp.id, used_at: jstNoon(d) }));
+      if (usages.length) {
+        const { error } = await supabase.from('package_usages').insert(usages);
+        if (error) throw new Error(`package_usages: ${error.message}`);
+      }
+      packageResult = { service_package_id: sp.id, customer_package_id: cp.id,
+        total_sessions: sp.total_sessions, used: usages.length,
+        remaining: sp.total_sessions - usages.length, purchased_at: pkg.purchased_at || null };
+    }
+
+    return Response.json({ ok: true, ...summary, manual_customer_id: mc.id,
+      created_field_ids: created.field_ids, field_ids: fieldIdByLabel,
+      ticket_id: created.ticket_id || null, package_result: packageResult });
+  } catch (e) {
+    const rollbackErrors = await rollback(created);
+    return Response.json({ error: e.message, rolled_back: rollbackErrors.length === 0, rollback_errors: rollbackErrors }, { status: 500 });
+  }
+}
+
+export async function GET(request) {
+  if (!checkAdmin(request)) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  const { searchParams } = new URL(request.url);
+  const provider_id = searchParams.get('provider_id');
+  const manual_customer_id = searchParams.get('manual_customer_id');
+  if (!provider_id || !manual_customer_id) return Response.json({ error: 'provider_id / manual_customer_id は必須です' }, { status: 400 });
+  const { data: mc } = await supabase.from('provider_manual_customers')
+    .select('id, linked_user_id, created_at').eq('id', manual_customer_id).eq('provider_id', provider_id).maybeSingle();
+  if (!mc) return Response.json({ error: '顧客が見つかりません' }, { status: 404 });
+  const [{ data: entries }, { data: fields }] = await Promise.all([
+    supabase.from('provider_karte_entries').select('id, custom_values, menu_name, note, created_at')
+      .eq('provider_id', provider_id).eq('manual_customer_id', manual_customer_id).order('created_at'),
+    supabase.from('provider_karte_fields').select('id, label').eq('provider_id', provider_id),
+  ]);
+  const labelById = Object.fromEntries((fields || []).map(f => [f.id, f.label]));
+  const filled = {};
+  for (const e of entries || []) {
+    for (const k of Object.keys(e.custom_values || {})) {
+      const label = labelById[k] || k;
+      filled[label] = (filled[label] || 0) + 1;
+    }
+  }
+  let packages = [];
+  if (mc.linked_user_id) {
+    const { data: cps } = await supabase.from('customer_packages')
+      .select('id, package_name, total_sessions, purchased_at, expires_at')
+      .eq('provider_id', provider_id).eq('user_id', mc.linked_user_id);
+    for (const cp of cps || []) {
+      const { data: usages } = await supabase.from('package_usages')
+        .select('id').eq('customer_package_id', cp.id).is('undone_at', null);
+      packages.push({ ...cp, used: usages?.length || 0, remaining: cp.total_sessions - (usages?.length || 0) });
+    }
+  }
+  return Response.json({
+    manual_customer_id, linked: !!mc.linked_user_id,
+    entries: entries?.length || 0,
+    date_from: entries?.length ? entries[0].created_at : null,
+    date_to: entries?.length ? entries.at(-1).created_at : null,
+    measure_filled: filled,
+    menu_filled: (entries || []).filter(e => e.menu_name).length,
+    note_filled: (entries || []).filter(e => e.note).length,
+    packages,
+  });
+}
+
+export async function DELETE(request) {
+  if (!checkAdmin(request)) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  const body = await request.json().catch(() => ({}));
+  const { provider_id, manual_customer_id } = body;
+  if (!provider_id || !manual_customer_id) return Response.json({ error: 'provider_id / manual_customer_id は必須です' }, { status: 400 });
+  const { data: mc } = await supabase.from('provider_manual_customers')
+    .select('id, linked_user_id').eq('id', manual_customer_id).eq('provider_id', provider_id).maybeSingle();
+  if (!mc) return Response.json({ error: '顧客が見つかりません' }, { status: 404 });
+  let customer_package_id = body.customer_package_id || null;
+  if (!customer_package_id && mc.linked_user_id) {
+    const { data: cps } = await supabase.from('customer_packages')
+      .select('id').eq('provider_id', provider_id).eq('user_id', mc.linked_user_id).eq('source', 'import');
+    if (cps?.length === 1) customer_package_id = cps[0].id;
+  }
+  const errors = await rollback({
+    manual_customer_id, user_id: mc.linked_user_id, customer_package_id,
+    field_ids: body.field_ids || [], service_package_id: body.service_package_id || null,
+    ticket_id: body.ticket_id || null,
+  });
+  return Response.json({ ok: errors.length === 0, rollback_errors: errors });
+}
