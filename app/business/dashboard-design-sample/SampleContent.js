@@ -250,10 +250,10 @@ function CustomersView() {
 function KarteView() {
   return (
     <div style={cardStyle}>
-      <SectionTitle sub="貴店だけが見られる自由記述メモ。非会員のお客様も記録できます">カルテ</SectionTitle>
+      <SectionTitle sub="貴店だけが見られる自由記述メモ。Fineme未登録のお客様も記録できます">カルテ</SectionTitle>
       <p style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700 }}>山田 花子 様</p>
       <textarea readOnly value="敏感肌気味。前回は低刺激シャンプーを使用。次回はカラーの相談あり。" style={{ width: '100%', minHeight: 60, fontSize: 13, padding: 10, borderRadius: 10, border: '1px solid rgba(232,228,220,0.15)', background: 'rgba(255,255,255,0.04)', color: '#e8e4dc', boxSizing: 'border-box' }} />
-      <div style={{ marginTop: 10 }}><button type="button" style={btnGhost}>＋ 非会員のお客様を追加</button></div>
+      <div style={{ marginTop: 10 }}><button type="button" style={btnGhost}>＋ Fineme未登録のお客様を追加</button></div>
     </div>
   );
 }

@@ -7232,8 +7232,8 @@ export default function ProviderDashboardPage() {
         if (['draft', 'pending_approval', 'active'].includes(m.status)) {
           if ((m.manual_candidates || []).length) {
             parts.push(`<div class="mbr-req"><b>同じお客様かもしれません</b>
-              <div style="font-size:12.5px;line-height:1.7">メンバー一覧に、同じお名前か電話番号の「非会員」のお客様がいます。同じ方なら、記録を1人にまとめられます（カルテ・予約の記録は残ります）。</div>
-              ${m.manual_candidates.map(c => `<div class="mbr-actions"><span>${esc(c.name)}（非会員）</span><button type="button" class="btn" data-dx-link="${c.id}" data-dx-name="${esc(c.name)}">同じ方です。この入会の方にまとめる</button></div>`).join('')}</div>`);
+              <div style="font-size:12.5px;line-height:1.7">メンバー一覧に、同じお名前か電話番号の「Fineme未登録」のお客様がいます。同じ方なら、記録を1人にまとめられます（カルテ・予約の記録は残ります）。</div>
+              ${m.manual_candidates.map(c => `<div class="mbr-actions"><span>${esc(c.name)}（Fineme未登録）</span><button type="button" class="btn" data-dx-link="${c.id}" data-dx-name="${esc(c.name)}">同じ方です。この入会の方にまとめる</button></div>`).join('')}</div>`);
           }
           if ((m.same_person_members || []).length) {
             parts.push(`<div class="mbr-req"><b>同じお名前・電話番号のメンバーがほかにもいます</b>
@@ -7245,7 +7245,7 @@ export default function ProviderDashboardPage() {
         const cardBox = box.querySelector('[data-dx-card]');
         if (cardBox) renderCardStep(cardBox, m.id, { name: `${m.last_name || ''} ${m.first_name || ''}`.trim(), plan: { name: m.plan_name, monthly_price: m.plan_price }, monthly: m.plan_price, date: m.enrollment_date, prorated: m.prorated_first_amount }, () => { detailCard.style.display = 'none'; currentDetailId = null; loadApplications(); });
         box.querySelectorAll('[data-dx-link]').forEach(b => b.addEventListener('click', async () => {
-          const ok = await pdConfirm({ title: '同じ方として、記録をまとめますか？', lines: [['非会員の記録', b.dataset.dxName], ['まとめ先', `${m.last_name || ''} ${m.first_name || ''}`.trim()], 'まとめると、非会員の一覧からは消え、カルテ・予約・会員番号はこのメンバーに引き継がれます。別の人だった場合は、まとめないでください。'], okLabel: 'まとめる' });
+          const ok = await pdConfirm({ title: '同じ方として、記録をまとめますか？', lines: [['Fineme未登録の記録', b.dataset.dxName], ['まとめ先', `${m.last_name || ''} ${m.first_name || ''}`.trim()], 'まとめると、Fineme未登録の一覧からは消え、カルテ・予約・会員番号はこのメンバーに引き継がれます。別の人だった場合は、まとめないでください。'], okLabel: 'まとめる' });
           if (!ok) return;
           const r = await fetch(`/api/provider/customers/manual/${b.dataset.dxLink}/link`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...authH() }, body: JSON.stringify({ user_id: m.user_id }) });
           const d = await r.json().catch(() => ({}));
@@ -7594,9 +7594,9 @@ export default function ProviderDashboardPage() {
           <p class="muted" style="font-size:12.5px;margin:0;line-height:1.7">メンバーを選んで入会内容を入れ、最後にお客様にカードを登録してもらうと入会を確定できます（お客様のログインは要りません）。新しい人は作らず、選んだメンバーに入会を付けます。</p>
           <div>
             <b style="font-size:13px">1. 入会するメンバー</b>
-            ${w.target ? `<div style="display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap"><span style="font-weight:700">${esc(w.target.name)}</span>${w.target.manual ? '<span class="muted" style="font-size:12px">非会員のお客様（入会するとメンバーになります）</span>' : ''}<button type="button" class="btn btn-ghost" data-we-change style="font-size:12px">変更</button></div>`
+            ${w.target ? `<div style="display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap"><span style="font-weight:700">${esc(w.target.name)}</span>${w.target.manual ? '<span class="muted" style="font-size:12px">Fineme未登録のお客様（入会するとメンバーになります）</span>' : ''}<button type="button" class="btn btn-ghost" data-we-change style="font-size:12px">変更</button></div>`
               : `<div class="form-field" style="margin:6px 0 0"><input data-we-q placeholder="お名前・電話番号・会員番号で探す" value="${esc(w.q || '')}" autocomplete="off"></div>
-                 <div data-we-hits style="display:flex;flex-direction:column;gap:4px;margin-top:6px">${hits.map((c, i) => `<button type="button" class="btn btn-ghost" data-we-pick="${i}" style="text-align:left;justify-content:flex-start">${esc(c.name)}${c.phone ? `　${esc(c.phone)}` : ''}${c.manual ? '　（非会員）' : ''}</button>`).join('') || (kw ? '<span class="muted" style="font-size:12px">見つかりません。先に「メンバー」タブでお客様を追加してください。</span>' : '')}</div>`}
+                 <div data-we-hits style="display:flex;flex-direction:column;gap:4px;margin-top:6px">${hits.map((c, i) => `<button type="button" class="btn btn-ghost" data-we-pick="${i}" style="text-align:left;justify-content:flex-start">${esc(c.name)}${c.phone ? `　${esc(c.phone)}` : ''}${c.manual ? '　（Fineme未登録）' : ''}</button>`).join('') || (kw ? '<span class="muted" style="font-size:12px">見つかりません。先に「メンバー」タブでお客様を追加してください。</span>' : '')}</div>`}
           </div>
           ${w.target ? `
           <div>
@@ -9742,7 +9742,7 @@ export default function ProviderDashboardPage() {
         custModalManualSection.style.display = '';
         custModalEl.dataset.ctype = 'manual';
         custModalNameEl.textContent = m.display_name;
-        custModalBadgesEl.innerHTML = (m.member_number != null ? `<span style="font-size:11px;font-weight:700;padding:2px 8px;background:#f3f4f6;color:#374151;border-radius:99px;">会員番号 ${m.member_number}</span> ` : '') + '<span style="font-size:11px;font-weight:700;padding:2px 8px;background:#fef3c7;color:#92400e;border-radius:99px;">非会員</span>';
+        custModalBadgesEl.innerHTML = (m.member_number != null ? `<span style="font-size:11px;font-weight:700;padding:2px 8px;background:#f3f4f6;color:#374151;border-radius:99px;">会員番号 ${m.member_number}</span> ` : '') + '<span style="font-size:11px;font-weight:700;padding:2px 8px;background:#fef3c7;color:#92400e;border-radius:99px;">Fineme未登録</span>';
         custModalInfoEl.textContent = 'Finemeに登録していないお客様のカルテです。お客様がFinemeを使い始めたら、下の「Fineme会員と紐付ける」で1件にまとめられます。';
         custModalManualMemoTa.value = m.memo || '';
         custModalLinkSearch.value = '';
@@ -9905,7 +9905,7 @@ export default function ProviderDashboardPage() {
       custModalManualDeleteBtn?.addEventListener('click', async () => {
         if (!currentCustUid || currentCustType !== 'manual') return;
         const mid = currentCustUid;
-        if (!(await window.pdConfirm({ title: 'この非会員のお客様を削除しますか？', lines: ['削除すると、カルテの記録も消え、元に戻せません。'], okLabel: '削除する', cancelLabel: 'やめる', danger: true }))) return;
+        if (!(await window.pdConfirm({ title: 'このFineme未登録のお客様を削除しますか？', lines: ['削除すると、カルテの記録も消え、元に戻せません。'], okLabel: '削除する', cancelLabel: 'やめる', danger: true }))) return;
         const del = body => fetch(`/api/provider/customers/manual/${mid}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(body || {}) });
         let res = await del();
         let d = await res.json().catch(() => ({}));
@@ -9961,7 +9961,7 @@ export default function ProviderDashboardPage() {
         const sum = document.getElementById('hidden-members-summary');
         if (sum) sum.textContent = `非表示のお客様（${rows.length}人）`;
         if (listEl2) {
-          listEl2.innerHTML = rows.map(r => `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid rgba(26,20,16,0.06);font-size:13px"><span style="flex:1 1 160px;font-weight:700">${escR(r.name)}${r.manual ? '<span class="muted" style="font-weight:400">（非会員）</span>' : ''}</span><span class="muted" style="font-size:12px">${new Date(r.hidden_at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ${escR(r.hidden_by || '')}</span><button type="button" class="btn btn-ghost" data-unhide-user="${escR(r.user_id || '')}" data-unhide-manual="${escR(r.manual_id || '')}" data-name="${escR(r.name)}" style="font-size:12px;padding:5px 12px;min-height:36px">表示に戻す</button></div>`).join('');
+          listEl2.innerHTML = rows.map(r => `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid rgba(26,20,16,0.06);font-size:13px"><span style="flex:1 1 160px;font-weight:700">${escR(r.name)}${r.manual ? '<span class="muted" style="font-weight:400">（Fineme未登録）</span>' : ''}</span><span class="muted" style="font-size:12px">${new Date(r.hidden_at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ${escR(r.hidden_by || '')}</span><button type="button" class="btn btn-ghost" data-unhide-user="${escR(r.user_id || '')}" data-unhide-manual="${escR(r.manual_id || '')}" data-name="${escR(r.name)}" style="font-size:12px;padding:5px 12px;min-height:36px">表示に戻す</button></div>`).join('');
           listEl2.querySelectorAll('[data-name]').forEach(b => b.addEventListener('click', async () => {
             b.disabled = true;
             const body = b.dataset.unhideUser ? { user_id: b.dataset.unhideUser } : { manual_id: b.dataset.unhideManual };
@@ -10247,7 +10247,7 @@ export default function ProviderDashboardPage() {
             : (!isManual ? '<details style="margin-top:4px;"><summary style="cursor:pointer;font-size:13px;font-weight:700;">月額プランの入会を案内（リンクを送る）</summary><div data-ca-plan class="ca-sub"></div></details>' : '')}
           ${caResBlock('予約', d.reservations || {}, 'この店舗での予約はまだありません。')}
           ${caResBlock('グループレッスン', d.lessons || {}, 'グループレッスンの予約はまだありません。')}
-          ${isManual && d.matched_by ? `<p class="muted" style="font-size:11px;margin:6px 0 0;">非会員のお客様の予約は、${caEsc(d.matched_by)}を表示しています。</p>` : ''}
+          ${isManual && d.matched_by ? `<p class="muted" style="font-size:11px;margin:6px 0 0;">Fineme未登録のお客様の予約は、${caEsc(d.matched_by)}を表示しています。</p>` : ''}
         `;
         custActivityEl.querySelectorAll('[data-ca-pkg]').forEach(box => {
           box.querySelectorAll('[data-ca-act]').forEach(btn => btn.addEventListener('click', () => caPackageAction(box.dataset.caPkg, btn.dataset.caAct, box)));
@@ -11156,7 +11156,7 @@ export default function ProviderDashboardPage() {
         const email = emailEl?.value.trim() || '';
         const okAdd = await pdConfirm({
           title: 'お客様を追加しますか？',
-          lines: [['お名前', display_name.trim()], ['電話番号', manualPhoneInput?.value || '（なし）'], ['メールアドレス', email || '（なし。非会員のお客様として追加します）'], ...(email ? ['メールアドレスを入れたので、Finemeのアカウントと紐づけて追加します（すでにアカウントがある方は、そのアカウントに紐づきます）。'] : [])],
+          lines: [['お名前', display_name.trim()], ['電話番号', manualPhoneInput?.value || '（なし）'], ['メールアドレス', email || '（なし。Fineme未登録のお客様として追加します）'], ...(email ? ['メールアドレスを入れたので、Finemeのアカウントと紐づけて追加します（すでにアカウントがある方は、そのアカウントに紐づきます）。'] : [])],
           okLabel: '追加する',
         });
         if (!okAdd) return;
@@ -11177,7 +11177,7 @@ export default function ProviderDashboardPage() {
           if (manualNameInput) manualNameInput.value = '';
           if (manualMemoInput) manualMemoInput.value = '';
           if (manualPhoneInput) manualPhoneInput.value = '';
-          showToast('非会員のお客様を作成しました');
+          showToast('Fineme未登録のお客様を作成しました');
           loadManualCustomers();
         } else { const d = await res.json(); showToast('エラー: ' + (d.error || '不明')); }
       });
@@ -11498,7 +11498,7 @@ export default function ProviderDashboardPage() {
         // 非会員のお客様にも記録できる（でお要望 2026-10-22）
         const mres = await fetch('/api/provider/customers/manual', { headers: { 'Authorization': `Bearer ${getSupabaseToken()}` } }).catch(() => null);
         const manuals = mres?.ok ? await mres.json() : [];
-        manuals.filter(m => !m.linked_user_id).forEach(m => opts.push(`<option value="m:${m.id}">${esc(m.display_name)}（非会員）</option>`));
+        manuals.filter(m => !m.linked_user_id).forEach(m => opts.push(`<option value="m:${m.id}">${esc(m.display_name)}（Fineme未登録）</option>`));
         userSel.innerHTML = opts.length ? opts.join('') : '<option value="">お客様がいません</option>';
       }
 
@@ -14281,7 +14281,7 @@ export default function ProviderDashboardPage() {
         targetEl.style.display = t ? 'block' : 'none';
         clearTargetBtn.style.display = t ? 'inline-block' : 'none';
         if (t) {
-          targetEl.textContent = `請求先：${t.name}（${t.type === 'member' ? '会員のお客様。LINEでもお知らせします' : '非会員のお客様。お支払いリンクを共有してください'}）`;
+          targetEl.textContent = `請求先：${t.name}（${t.type === 'member' ? '会員のお客様。LINEでもお知らせします' : 'Fineme未登録のお客様。お支払いリンクを共有してください'}）`;
           document.getElementById('inv-name').value = t.name;
         }
       }
@@ -15502,7 +15502,7 @@ export default function ProviderDashboardPage() {
             if (!rows.length) { resultsEl.innerHTML = opts.allowManual ? '' : '<p class="muted" style="font-size:12px;margin:4px 0">見つかりませんでした</p>'; return; }
             resultsEl.innerHTML = rows.map((r, i) => `
               <div data-member-idx="${i}" style="padding:6px 8px;border:1px solid rgba(26,20,16,0.1);border-radius:6px;margin-top:4px;cursor:pointer;font-size:12.5px;display:flex;justify-content:space-between;gap:8px;background:#fff">
-                <span>${esc(r.name)}${r.store_customer ? '' : '<span class="muted">（Fineme会員）</span>'}${!r.id ? '<span class="muted">（非会員）</span>' : ''}</span><span class="muted">${esc(window.__pdCustHint(r))}</span>
+                <span>${esc(r.name)}${r.store_customer ? '' : '<span class="muted">（Fineme会員）</span>'}${!r.id ? '<span class="muted">（Fineme未登録）</span>' : ''}</span><span class="muted">${esc(window.__pdCustHint(r))}</span>
               </div>
             `).join('');
             resultsEl.querySelectorAll('[data-member-idx]').forEach(row => row.addEventListener('click', () => {
@@ -15595,7 +15595,7 @@ export default function ProviderDashboardPage() {
         (userId, name, r) => {
           if (manualNameEl) manualNameEl.value = name || '';
           if (r?.phone && manualContactEl && !manualContactEl.value.trim()) manualContactEl.value = r.phone;
-          setManualSelectedMember(userId, userId ? `${name}（紐付け済み）` : `${name}（非会員）`);
+          setManualSelectedMember(userId, userId ? `${name}（紐付け済み）` : `${name}（Fineme未登録）`);
         },
         { minLength: 1, allowManual: true, keepValue: true },
       );
@@ -16975,7 +16975,7 @@ export default function ProviderDashboardPage() {
 
       // お客様の紐付け
       function renderCustomer() {
-        $('pos-cust-name').textContent = customer ? `${customer.name} 様${customer.manual_id ? '（非会員）' : ''}` : '非会員のお客様';
+        $('pos-cust-name').textContent = customer ? `${customer.name} 様${customer.manual_id ? '（Fineme未登録）' : ''}` : 'お客様未選択';
         if (!customer) memberCard = null;
         const note = $('pos-co-guest-note');
         if (note) note.style.display = (!customer || customer.manual_id) && cart.some(c => c.kind === 'package' || c.kind === 'service') ? '' : 'none';
@@ -17110,7 +17110,7 @@ export default function ProviderDashboardPage() {
             ['合計', yen(t2.total)],
             ...(pay?.label ? [['支払い方法', pay.label]] : []),
             ...(cashRec != null ? [['お預かり', yen(cashRec)], ['おつり', yen(cashRec - t2.total)]] : []),
-            ['お客様', customer?.name ? `${customer.name} 様` : '非会員のお客様'],
+            ['お客様', customer?.name ? `${customer.name} 様` : 'お客様未選択'],
             ...receiptLine(),
           ],
           okLabel: '会計を記録する', cancelLabel: '戻る',
@@ -21145,7 +21145,7 @@ export default function ProviderDashboardPage() {
 
             <div style={{ borderTop: '1px solid rgba(26,20,16,0.1)', paddingTop: '16px' }}>
               <h3 style={{ fontSize: '14px', margin: '0 0 10px' }}>＋ 手動で売上を追加</h3>
-              <p className="muted" style={{ fontSize: '12px', margin: '0 0 10px' }}>Fineme経由でない売上（非会員のお客様・他チャネル経由）を直接記録します。</p>
+              <p className="muted" style={{ fontSize: '12px', margin: '0 0 10px' }}>Fineme経由でない売上（Fineme未登録のお客様・他チャネル経由）を直接記録します。</p>
               <form id="sales-manual-form" className="stack" style={{ gap: '10px' }}>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   <div className="form-field" style={{ flex: '1 1 140px', minWidth: 0 }}>
@@ -21254,7 +21254,7 @@ export default function ProviderDashboardPage() {
                   <div style={{ display: 'grid', gap: '8px' }}>
                     <button type="button" className="btn" id="pos-scan-btn" style={{ minHeight: '48px' }}>会員証を読み取る</button>
                     <button type="button" className="btn btn-ghost" id="pos-cust-btn" style={{ minHeight: '44px' }}>名前・電話番号で探す</button>
-                    <button type="button" className="btn btn-ghost" id="pos-co-guest" style={{ minHeight: '44px' }}>非会員のお客様（会員証なし・初めての方）</button>
+                    <button type="button" className="btn btn-ghost" id="pos-co-guest" style={{ minHeight: '44px' }}>お客様を選ばずに会計（会員証なし・初めての方）</button>
                   </div>
                   <div id="pos-scan-box" hidden style={{ padding: '12px', background: '#f9fafb', borderRadius: '12px', textAlign: 'center' }}>
                     <video id="pos-scan-video" playsInline muted style={{ width: '100%', maxWidth: '360px', borderRadius: '10px', background: '#000' }}></video>
@@ -21271,7 +21271,7 @@ export default function ProviderDashboardPage() {
                 <div id="pos-co-step-pay" className="stack" style={{ gap: '12px', display: 'none' }}>
                   <p style={{ margin: 0, fontSize: '13px', fontWeight: 700 }}>2. 会計の確認</p>
                   <div className="pos-row" style={{ justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#f9fafb', borderRadius: '10px' }}>
-                    <span style={{ fontSize: '13.5px' }}>お客様：<b id="pos-cust-name">非会員のお客様</b></span>
+                    <span style={{ fontSize: '13.5px' }}>お客様：<b id="pos-cust-name">お客様未選択</b></span>
                     <button type="button" className="btn btn-ghost" id="pos-cust-clear" style={{ fontSize: '12px', padding: '5px 10px' }}>変更</button>
                   </div>
                   <p id="pos-co-guest-note" className="muted" style={{ fontSize: '12px', margin: 0, display: 'none' }}>回数券・メニューが入っているため、会計を確定する時に簡単な会員登録（お名前・電話番号）をします。</p>
@@ -21611,7 +21611,7 @@ export default function ProviderDashboardPage() {
             <p id="checkin-scan-msg" className="muted" style={{ fontSize: '13px' }}></p>
 
             <div style={{ borderTop: '1px solid rgba(26,20,16,0.1)', paddingTop: '16px' }}>
-              <h3 style={{ fontSize: '14px', margin: '0 0 10px' }}>代理でチェックイン（非会員・スマホをお持ちでない方）</h3>
+              <h3 style={{ fontSize: '14px', margin: '0 0 10px' }}>代理でチェックイン（Fineme未登録・スマホをお持ちでない方）</h3>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                 <div className="form-field" style={{ minWidth: '200px' }}>
                   <label>お客様のお名前</label>

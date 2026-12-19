@@ -61,7 +61,7 @@ async function __POST(request) {
   try { memberNumber = (await ensureCustomerNumbers(supabase, provider.id, { manualIds: [data.id] })).manual[data.id] ?? null; } catch { /* 次回の一覧取得で採番される */ }
   // 追加時に電話番号を入れた場合は、基本情報に保存する
   const ph = normalizeProfile({ phone }).phone;
-  if (ph) await supabase.from('provider_customer_profiles').insert({ provider_id: provider.id, manual_customer_id: data.id, phone: ph, updated_by: '非会員の追加' });
+  if (ph) await supabase.from('provider_customer_profiles').insert({ provider_id: provider.id, manual_customer_id: data.id, phone: ph, updated_by: 'Fineme未登録のお客様の追加' });
   return Response.json({ ...data, member_number: memberNumber, phone: ph || null });
 }
 

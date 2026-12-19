@@ -51,7 +51,7 @@ export async function POST(request) {
   const { data: dup } = await supabase.from('provider_manual_customers')
     .select('id').eq('provider_id', provider_id).eq('display_name', name);
   if (dup?.length) {
-    return Response.json({ error: '同名の非会員顧客が既に存在します', duplicate_count: dup.length }, { status: 409 });
+    return Response.json({ error: '同名のFineme未登録顧客が既に存在します', duplicate_count: dup.length }, { status: 409 });
   }
 
   const fieldLabels = (fields || []).map(f => f.label).filter(Boolean);

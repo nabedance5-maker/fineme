@@ -25,7 +25,7 @@ export async function POST(request, props) {
     .select('id, provider_id, linked_user_id')
     .eq('id', params.id)
     .maybeSingle();
-  if (!manual) return Response.json({ error: '非会員のお客様が見つかりません' }, { status: 404 });
+  if (!manual) return Response.json({ error: 'Fineme未登録のお客様が見つかりません' }, { status: 404 });
   if (manual.linked_user_id) return Response.json({ error: 'すでに会員と紐付け済みです' }, { status: 409 });
 
   const { data: provider } = await supabase.from('providers').select('id, slug').eq('id', manual.provider_id).maybeSingle();
