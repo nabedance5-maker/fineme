@@ -35,6 +35,7 @@ export default function Suggest() {
   const [pains, setPains] = useState([]);
   const [wobbly, setWobbly] = useState(false); // ふらつきやすい（バランスに不安がある）
   const [savedMsg, setSavedMsg] = useState('');
+  const [saving, setSaving] = useState(false); // お店に直接保存している間（二重送信防止）
   // お店の画面から来た時（?store=1・&customer=）は、案をお店のメニューとして保存する方へ進める
   const [storeQs, setStoreQs] = useState('');
   useEffect(() => {
@@ -61,6 +62,20 @@ export default function Suggest() {
   const result = name === 'result'
     ? suggestMenu({ minutes, parts, goal, experience, age: toNum(age), gender, heightCm: toNum(height), weightKg, pains, wobbly })
     : null;
+
+  // おまかせの案を、直さずそのままお店のメニューとして保存する
+  const saveToStore = async () => {
+    if (!result || saving) return;
+    setSaving(true); setSavedMsg('');
+    const customerRef = new URLSearchParams(storeQs).get('customer');
+    const r = await api('/menus', {
+      method: 'POST',
+      body: { title: result.menu.title, items: result.menu.items, on_board: false, customer_ref: customerRef || null },
+    });
+    setSaving(false);
+    if (!r.ok) { setSavedMsg(r.data.error || '保存できませんでした'); return; }
+    router.push('/encompass/store');
+  };
 
   return (
     <main className={s.main}>
@@ -182,7 +197,10 @@ export default function Suggest() {
               <div className={s.row} style={{ marginTop: 16 }}>
                 <button type="button" className={s.btnPrimary} onClick={() => router.push(`/encompass/play?m=${encodeMenu(result.menu)}`)}>はじめる</button>
                 {storeQs ? (
-                  <button type="button" className={s.btn} onClick={() => router.push(`/encompass/builder?${storeQs}&m=${encodeMenu(result.menu)}`)}>直してからお店に保存</button>
+                  <>
+                    <button type="button" className={s.btn} disabled={saving} onClick={saveToStore}>{saving ? '保存しています' : 'お店に保存'}</button>
+                    <button type="button" className={s.btn} disabled={saving} onClick={() => router.push(`/encompass/builder?${storeQs}&m=${encodeMenu(result.menu)}`)}>直してからお店に保存</button>
+                  </>
                 ) : (
                   <>
                     <button type="button" className={s.btn} onClick={() => router.push(`/encompass/builder?m=${encodeMenu(result.menu)}`)}>種目を入れかえる</button>
