@@ -34,7 +34,7 @@ export default function AdminCustomersPage() {
   const [q, setQ] = useState('');
   // 種類の絞り込みと並べ替え（渡邉要望 2026-11-06）
   const [kind, setKind] = useState('');
-  const [sort, setSort] = useState('number');
+  const [sort, setSort] = useState('created_new');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [linkTarget, setLinkTarget] = useState(null);
@@ -76,10 +76,13 @@ export default function AdminCustomersPage() {
       if (kind === 'member') return c.kind === 'member';
       if (kind === 'manual') return c.kind === 'manual' && !c.linked_user_id;
       if (kind === 'linked') return c.kind === 'manual' && !!c.linked_user_id;
+      if (kind === 'unlinked') return c.kind === 'unlinked';
       return true;
     });
     const num = v => (v == null ? Infinity : Number(v));
     const by = {
+      created_new: (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))
+        || (a.name || '').localeCompare(b.name || '', 'ja'),
       number: (a, b) => (a.provider_name || '').localeCompare(b.provider_name || '', 'ja') || num(a.member_number) - num(b.member_number),
       name: (a, b) => (a.name || '').localeCompare(b.name || '', 'ja'),
       visit_new: (a, b) => String(b.last_visit || '').localeCompare(String(a.last_visit || '')),
@@ -144,8 +147,10 @@ export default function AdminCustomersPage() {
             <option value="member">会員</option>
             <option value="manual">非会員</option>
             <option value="linked">会員に紐付け済み</option>
+            <option value="unlinked">店舗未連携</option>
           </select>
           <select value={sort} onChange={e => setSort(e.target.value)} style={{ ...input, flex: '0 1 190px' }}>
+            <option value="created_new">登録が新しい順</option>
             <option value="number">店舗・会員番号順</option>
             <option value="name">名前順</option>
             <option value="visit_new">前回来店が新しい順</option>
@@ -167,7 +172,7 @@ export default function AdminCustomersPage() {
                 {c.kind === 'manual' && c.memo ? <span style={{ fontWeight: 400, color: '#111', marginLeft: 8, fontSize: 12 }}>{c.memo}</span> : null}
               </span>
               <span style={{ fontSize: 12, color: '#111', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {c.provider_name}{c.kind === 'member' ? `／前回来店 ${fmtDate(c.last_visit)}` : ''}
+                {c.provider_name}{c.kind === 'member' ? `／前回来店 ${fmtDate(c.last_visit)}` : ''}／登録 {fmtDate(c.created_at)}
               </span>
               <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 {c.kind === 'member' && <span style={badge('#d1fae5', '#065f46')}>会員</span>}
@@ -178,6 +183,7 @@ export default function AdminCustomersPage() {
                   </>
                 )}
                 {c.kind === 'manual' && c.linked_user_id && <span style={badge('#f3f4f6', '#6b7280')}>会員に紐付け済み</span>}
+                {c.kind === 'unlinked' && <span style={badge('#dbeafe', '#1e40af')}>店舗未連携</span>}
               </span>
             </div>
           ))}

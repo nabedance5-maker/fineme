@@ -6,9 +6,15 @@
 // 運営の顧客管理に出てこなかった（2026-12-18 店舗報告）。会員番号は店舗内連番で、
 // 未採番の顧客はこの取得時に採番する（店舗側の一覧と同じ採番ロジック・lib/customer-numbers.js）。
 // デモ店舗（providers.is_demo=true）の架空顧客は運営の一覧には出さない（2026-12-18 ユーザー要望）。
+// どの店舗にも紐づいていないアカウント（kind='unlinked'）も一覧に出す（2026-12-19 ユーザー要望）。
+// 店舗紐付き会員・非会員顧客の紐付け用アカウント・デモアカウント（@demo.fineme.me）は
+// 二重表示しない。店舗で絞り込んだ場合は未連携は出さない。
+// 並びは登録の新しい順（会員=店舗と最初につながった日時、非会員=created_at、
+// 未連携=profiles.created_at）を各行の created_at に入れて返す。
 export const dynamic = 'force-dynamic';
 import { getSupabase } from '@/lib/supabase';
 import { ensureCustomerNumbers } from '@/lib/customer-numbers';
+import { isDemoEmail } from '@/lib/demo';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 const ADMIN_KEY = process.env.ADMIN_API_KEY || '';
@@ -17,6 +23,20 @@ const MAX_ROWS = 1000;
 function checkAdmin(request) {
   const key = request.headers.get('x-admin-key') || request.headers.get('x-internal-key');
   return key && key === ADMIN_KEY;
+}
+
+// デモ用アカウントの user id 一覧（/api/admin/stats と同じ方式）。
+// auth.users はメールで直接引けないためページを順に見る。
+async function getDemoUserIds() {
+  const ids = [];
+  for (let page = 1; page <= 50; page++) {
+    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    const users = data?.users || [];
+    users.forEach(u => { if (isDemoEmail(u.email)) ids.push(u.id); });
+    if (users.length < 1000) break;
+  }
+  return ids;
 }
 
 function matches(kw, name, no, providerName) {
@@ -140,6 +160,7 @@ export async function GET(request) {
         user_id: uid, name: nameMap[uid] || fallbackNames[uid] || '(名前未設定)',
         member_number: numbers.user[uid] ?? null,
         last_visit: members[uid].lastVisit,
+        created_at: new Date(members[uid].firstSeen).toISOString(),
       });
     });
     manualList.forEach(m => {
@@ -150,15 +171,60 @@ export async function GET(request) {
         member_number: m.linked_user_id ? null : (numbers.manual[m.id] ?? null),
         linked_user_id: m.linked_user_id || null,
         memo: m.memo || null,
+        created_at: m.created_at || null,
       });
     });
   }
 
-  const filtered = customers.filter(c => matches(kw, c.name, c.member_number, c.provider_name));
+  // 店舗未連携アカウント（全店舗表示のときだけ）。
+  // 店舗紐付き会員として出ている人と、非会員顧客の紐付け用アカウント、デモは除く。
+  if (!providerId) {
+    let demoUserIds;
+    try {
+      demoUserIds = await getDemoUserIds();
+    } catch (e) {
+      // デモを除外できないまま未連携を出すと架空顧客が混ざるため、一覧自体を止める
+      return Response.json({ error: e.message || 'demo lookup failed' }, { status: 500 });
+    }
+    const shownIds = new Set(allUserIds);
+    (manuals || []).forEach(m => { if (m.linked_user_id) shownIds.add(m.linked_user_id); });
+    demoUserIds.forEach(id => shownIds.add(id));
+
+    const allProfiles = [];
+    for (let from = 0; from < 20000; from += 1000) {
+      const { data, error } = await supabase.from('profiles')
+        .select('id, display_name, created_at')
+        .order('created_at', { ascending: false })
+        .range(from, from + 999);
+      if (error) return Response.json({ error: error.message }, { status: 500 });
+      allProfiles.push(...(data || []));
+      if (!data || data.length < 1000) break;
+    }
+    allProfiles.forEach(pr => {
+      if (shownIds.has(pr.id)) return;
+      customers.push({
+        kind: 'unlinked', key: `u:${pr.id}`,
+        provider_id: null, provider_name: '店舗未連携',
+        user_id: pr.id, name: pr.display_name || '(名前未設定)',
+        member_number: null,
+        last_visit: null,
+        created_at: pr.created_at || null,
+      });
+    });
+  }
+
+  const filtered = customers
+    .filter(c => matches(kw, c.name, c.member_number, c.provider_name))
+    // 登録の新しい順（created_at がない行は最後）
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))
+      || (a.name || '').localeCompare(b.name || '', 'ja'));
+  const counts = { member: 0, manual: 0, unlinked: 0 };
+  customers.forEach(c => { if (counts[c.kind] != null) counts[c.kind]++; });
   return Response.json({
     providers: providers.map(p => ({ id: p.id, name: p.name })),
     customers: filtered.slice(0, MAX_ROWS),
     total: filtered.length,
+    counts,
     truncated: filtered.length > MAX_ROWS,
   });
 }
