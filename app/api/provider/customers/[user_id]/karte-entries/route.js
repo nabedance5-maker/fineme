@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 import { getSupabase } from '@/lib/supabase';
 import { isListedCustomer } from '@/lib/customer-accounts';
 import { withAudit } from '@/lib/activity-log';
+import { withKartePhotos, stripKartePhotoKey } from '@/lib/karte-photos';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 
@@ -52,7 +53,7 @@ export async function GET(request, props) {
     merged = [...merged, ...(manualEntries || [])].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   }
 
-  return Response.json(merged);
+  return Response.json(await withKartePhotos(supabase, merged));
 }
 
 async function __POST(request, { params }) {
@@ -67,9 +68,11 @@ async function __POST(request, { params }) {
     return Response.json({ error: '対象のお客様が見つかりません' }, { status: 404 });
   }
 
-  const { note, custom_values, staff_id, menu_name } = await request.json();
-  if (!note?.trim() && !(custom_values && Object.keys(custom_values).length) && !menu_name) {
-    return Response.json({ error: 'メモ・カスタム項目・利用メニューのいずれかは入力してください' }, { status: 400 });
+  const body = await request.json();
+  const { note, staff_id, menu_name, has_photos } = body;
+  const custom_values = stripKartePhotoKey(body.custom_values);
+  if (!note?.trim() && !Object.keys(custom_values).length && !menu_name && !has_photos) {
+    return Response.json({ error: 'メモ・カスタム項目・利用メニュー・写真のいずれかは入力してください' }, { status: 400 });
   }
 
   const { data, error } = await supabase
@@ -78,7 +81,7 @@ async function __POST(request, { params }) {
       provider_id: provider.id,
       user_id: params.user_id,
       note: note?.trim() || null,
-      custom_values: custom_values || {},
+      custom_values,
       staff_id: staff_id || null,
       menu_name: menu_name || null,
     })

@@ -49,7 +49,7 @@ async function __POST(request, { params }) {
 
   const fmtDate = d => new Date(d).toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric' });
   const historyText = entries.map(e => {
-    const custom = Object.entries(e.custom_values || {})
+    const custom = Object.entries(e.custom_values || {}).filter(([fid]) => fid !== '__karte_photo_paths')
       .map(([fid, val]) => `${labelMap[fid] || fid}: ${val}`)
       .join('、');
     const parts = [e.note ? `メモ: ${e.note}` : null, custom || null].filter(Boolean);
