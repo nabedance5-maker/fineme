@@ -8656,6 +8656,7 @@ export default function ProviderDashboardPage() {
               </div>
             </div>
             <div class="form-field"><label>メモ</label><textarea data-karte-entry-note="${uid}" style="min-height:70px;"></textarea></div>
+            <div class="form-field"><label>写真（任意・複数可）</label><input type="file" accept="image/*" multiple data-karte-entry-photos="${uid}" style="font-size:12.5px;" /><p class="muted" style="font-size:11px;margin:4px 0 0;">写真はお店だけが見られます。お客様には表示されません。</p></div>
             <button type="button" class="btn" style="font-size:12px;padding:6px 12px;" data-karte-entry-save="${uid}">記録を保存する</button>
           </div>`;
       }
@@ -8732,7 +8733,7 @@ export default function ProviderDashboardPage() {
       // ── 過去の記録の履歴表示 ──
       // entriesは新しい順（API側でcreated_at降順）。1つ後ろの要素が直前の来店にあたるため、
       // 差分から「前回から何日」を自動計算する（でお要望：来店間隔を自動で出したい）。
-      function renderHistoryHtml(entries) {
+      function renderHistoryHtml(entries, opts = {}) {
         if (!entries.length) return '<p class="muted" style="font-size:12px;">まだ記録がありません。</p>';
         const labelMap = {};
         const typeMap = {};
@@ -8759,6 +8760,13 @@ export default function ProviderDashboardPage() {
           const intervalLabel = prev
             ? `前回から${Math.round((new Date(e.created_at) - new Date(prev.created_at)) / 86400000)}日`
             : '初回の記録';
+          const photos = Array.isArray(e.photos) ? e.photos : [];
+          const photosHtml = photos.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${photos.map(ph => `
+                <span style="position:relative;display:inline-block;">
+                  <a href="${esc(ph.url)}" target="_blank" rel="noopener"><img src="${esc(ph.url)}" alt="カルテ写真" loading="lazy" style="width:84px;height:84px;object-fit:cover;border-radius:8px;background:#f3f4f6;display:block;" /></a>
+                  ${opts.photoControls ? `<button type="button" data-karte-photo-del="${esc(e.id)}" data-photo-id="${esc(ph.id)}" aria-label="この写真を削除" style="position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:1px solid #e5e7eb;background:#fff;color:#b91c1c;font-size:13px;line-height:1;cursor:pointer;padding:0;">×</button>` : ''}
+                </span>`).join('')}</div>` : '';
+          const addPhotoHtml = opts.photoControls ? `<div style="margin-top:8px;"><label class="btn btn-ghost" style="font-size:11.5px;padding:4px 10px;cursor:pointer;">＋ 写真を追加<input type="file" accept="image/*" multiple data-karte-photo-add="${esc(e.id)}" style="display:none;" /></label></div>` : '';
           return `
             <div class="fx-karte-entry">
               <div class="fx-karte-entry-top">
@@ -8769,8 +8777,55 @@ export default function ProviderDashboardPage() {
                 ${e.note ? `<div><dt>メモ</dt><dd>${esc(e.note)}</dd></div>` : ''}
                 ${rows}
               </dl>
+              ${photosHtml}
+              ${addPhotoHtml}
             </div>`;
         }).join('');
+      }
+
+      // カルテ写真（2026-12-20 渡邉要望）：非公開保存・署名URL表示。お客様には見せない。
+      // 圧縮は姿勢分析と同じ compressImage（1600px・JPEG）を使う。
+      async function uploadKartePhotos(entryId, fileList) {
+        const files = [...(fileList || [])];
+        let ok = 0;
+        for (const file of files) {
+          if (file.size > 20 * 1024 * 1024) { showToast('写真が大きすぎます（20MBまで）。別の写真でお試しください'); continue; }
+          const blob = await compressImage(file, 1600);
+          if (blob.type !== 'image/jpeg' && blob.type !== 'image/png' && blob.type !== 'image/webp') {
+            showToast('この形式の写真は使えません。JPEG・PNGの写真でお試しください'); continue;
+          }
+          const photo_base64 = await blobToBase64(blob);
+          const res = await fetch(`/api/provider/karte-entries/${entryId}/photos`, {
+            method: 'POST', headers: authHeaders(),
+            body: JSON.stringify({ photo_base64, media_type: blob.type }),
+          });
+          if (res.ok) ok++;
+          else { const d = await res.json().catch(() => ({})); showToast(d.error || '写真を保存できませんでした'); }
+        }
+        return ok;
+      }
+      function bindKartePhotoControls(container, reload) {
+        container.querySelectorAll('[data-karte-photo-add]').forEach(input => {
+          input.addEventListener('change', async () => {
+            if (!input.files?.length) return;
+            input.disabled = true;
+            const ok = await uploadKartePhotos(input.dataset.kartePhotoAdd, input.files);
+            if (ok) { showToast(`写真を${ok}枚追加しました`); reload(); }
+            else input.disabled = false;
+          });
+        });
+        container.querySelectorAll('[data-karte-photo-del]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            if (!confirm('この写真を削除しますか？')) return;
+            btn.disabled = true;
+            const res = await fetch(`/api/provider/karte-entries/${btn.dataset.kartePhotoDel}/photos`, {
+              method: 'DELETE', headers: authHeaders(),
+              body: JSON.stringify({ photo_id: btn.dataset.photoId }),
+            });
+            if (res.ok) { showToast('写真を削除しました'); reload(); }
+            else { const d = await res.json().catch(() => ({})); showToast(d.error || '削除できませんでした'); btn.disabled = false; }
+          });
+        });
       }
 
       // 今野くんの実地メモ（2026-09-12）：絞り込みが乏しいと、来なくなったお客様を
@@ -10105,6 +10160,8 @@ export default function ProviderDashboardPage() {
           custModalManualAddForm.innerHTML = `
             <select id="cust-modal-manual-entry-menu" style="font-size:13px;padding:8px;border:1px solid #e5e7eb;border-radius:8px;width:100%;box-sizing:border-box;margin-bottom:8px;">${menuOptions}</select>
             <textarea id="cust-modal-manual-entry-note" placeholder="メモ（要望・使った薬剤・注意点など）" style="width:100%;min-height:60px;font-size:13px;padding:8px;border:1px solid #e5e7eb;border-radius:8px;box-sizing:border-box;margin-bottom:8px;"></textarea>
+            <label style="display:block;font-size:12px;font-weight:700;margin-bottom:2px;">写真（任意・複数可）</label>
+            <input type="file" accept="image/*" multiple id="cust-modal-manual-entry-photos" style="display:block;margin-bottom:8px;font-size:12.5px;" />
             <button type="button" class="btn" style="font-size:12px;padding:6px 14px;" id="cust-modal-manual-entry-save">記録を追加</button>
           `;
           custModalManualAddForm.dataset.built = '1';
@@ -10113,13 +10170,16 @@ export default function ProviderDashboardPage() {
             const menuEl = document.getElementById('cust-modal-manual-entry-menu');
             const note = noteEl?.value || '';
             const menu_name = menuEl?.value || '';
-            if (!note.trim() && !menu_name) { showToast('メモか利用メニューのどちらかは入力してください'); return; }
+            const photoEl = document.getElementById('cust-modal-manual-entry-photos');
+            if (!note.trim() && !menu_name && !photoEl?.files?.length) { showToast('メモ・利用メニュー・写真のどれかは入力してください'); return; }
             const res = await fetch(`/api/provider/customers/manual/${currentCustUid}/karte-entries`, {
-              method: 'POST', headers: authHeaders(), body: JSON.stringify({ note, menu_name: menu_name || null }),
+              method: 'POST', headers: authHeaders(), body: JSON.stringify({ note, menu_name: menu_name || null, has_photos: !!photoEl?.files?.length }),
             });
             if (res.ok) {
+              const entry = await res.json().catch(() => null);
+              if (entry?.id && photoEl?.files?.length) await uploadKartePhotos(entry.id, photoEl.files);
               showToast('記録を追加しました');
-              if (noteEl) noteEl.value = ''; if (menuEl) menuEl.value = '';
+              if (noteEl) noteEl.value = ''; if (menuEl) menuEl.value = ''; if (photoEl) photoEl.value = '';
               custModalManualHistoryEl.dataset.built = ''; // 次に開いた時に最新の履歴を取り直す
             } else { const d = await res.json(); showToast('エラー: ' + (d.error || '不明')); }
           });
@@ -10486,7 +10546,8 @@ export default function ProviderDashboardPage() {
           try {
             const res = await fetch(`/api/provider/customers/manual/${currentCustUid}/karte-entries`, { headers: authHeaders() });
             const entries = res.ok ? await res.json() : [];
-            custModalManualHistoryEl.innerHTML = renderHistoryHtml(entries);
+            custModalManualHistoryEl.innerHTML = renderHistoryHtml(entries, { photoControls: true });
+            bindKartePhotoControls(custModalManualHistoryEl, () => { custModalManualHistoryEl.dataset.built = ''; custModalManualHistoryToggle?.click(); custModalManualHistoryToggle?.click(); });
           } catch {
             custModalManualHistoryEl.innerHTML = '<p class="muted" style="font-size:12px;">読み込みに失敗しました</p>';
           }
@@ -11028,13 +11089,16 @@ export default function ProviderDashboardPage() {
           const saveBtn = e.currentTarget;
           const noteEl = custModalAddForm.querySelector(`[data-karte-entry-note="${currentCustUid}"]`);
           const menuEl = custModalAddForm.querySelector(`[data-karte-entry-menu="${currentCustUid}"]`);
+          const photoEl = custModalAddForm.querySelector(`[data-karte-entry-photos="${currentCustUid}"]`);
           saveBtn.disabled = true;
           try {
             const res = await fetch(`/api/provider/customers/${currentCustUid}/karte-entries`, {
               method: 'POST', headers: authHeaders(),
-              body: JSON.stringify({ note: noteEl?.value || '', custom_values: collectCustomValues(custModalAddForm), menu_name: menuEl?.value || null }),
+              body: JSON.stringify({ note: noteEl?.value || '', custom_values: collectCustomValues(custModalAddForm), menu_name: menuEl?.value || null, has_photos: !!photoEl?.files?.length }),
             });
             if (!res.ok) { const d = await res.json().catch(() => ({})); showToast(d.error || '保存に失敗しました'); return; }
+            const entry = await res.json().catch(() => null);
+            if (entry?.id && photoEl?.files?.length) await uploadKartePhotos(entry.id, photoEl.files);
             showToast('記録を保存しました');
             custModalAddForm.style.display = 'none';
             custModalAddForm.dataset.built = '';
@@ -11062,7 +11126,8 @@ export default function ProviderDashboardPage() {
           try {
             const res = await fetch(`/api/provider/customers/${currentCustUid}/karte-entries`, { headers: authHeaders() });
             const entries = res.ok ? await res.json() : [];
-            custModalHistoryEl.innerHTML = renderHistoryHtml(entries);
+            custModalHistoryEl.innerHTML = renderHistoryHtml(entries, { photoControls: true });
+            bindKartePhotoControls(custModalHistoryEl, () => { custModalHistoryEl.dataset.built = ''; custModalHistoryToggle?.click(); custModalHistoryToggle?.click(); });
           } catch {
             custModalHistoryEl.innerHTML = '<p class="muted" style="font-size:12px;">読み込みに失敗しました</p>';
           }
@@ -16289,6 +16354,7 @@ export default function ProviderDashboardPage() {
                     <strong>${new Date(e.created_at).toLocaleDateString('ja-JP')}</strong>
                     ${e.menu_name ? ` ／ ${esc(e.menu_name)}` : ''}
                     ${e.note ? `<div class="muted" style="margin-top:2px">${esc(e.note)}</div>` : ''}
+                    ${(e.photos || []).length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${e.photos.map(ph => `<a href="${esc(ph.url)}" target="_blank" rel="noopener"><img src="${esc(ph.url)}" alt="カルテ写真" loading="lazy" style="width:52px;height:52px;object-fit:cover;border-radius:6px;background:#f3f4f6;display:block;" /></a>`).join('')}</div>` : ''}
                   </div>
                 `).join('')
               : '<p class="muted" style="font-size:12px">まだ記録がありません。</p>';

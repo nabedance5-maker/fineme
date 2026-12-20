@@ -181,6 +181,7 @@ export async function GET(request) {
   const filled = {};
   for (const e of entries || []) {
     for (const k of Object.keys(e.custom_values || {})) {
+      if (k === '__karte_photo_paths') continue;
       const label = labelById[k] || k;
       filled[label] = (filled[label] || 0) + 1;
     }
