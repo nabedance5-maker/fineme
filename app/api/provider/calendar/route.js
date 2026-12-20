@@ -46,7 +46,7 @@ export async function GET(request) {
   const [{ data: allRows, error }, { data: classSlots }] = await Promise.all([
     supabase
       .from('reservations')
-      .select('id, user_id, user_name, user_contact, note, status, reserved_date, start_time, end_time, confirmed_date, confirmed_time, counter_date, counter_time, staff_id, staff_manually_assigned, resource_id, booking_mode, slot_id, class_id, service_id, same_name_warning, calendar_color')
+      .select('id, user_id, user_name, user_contact, note, status, reserved_date, start_time, end_time, confirmed_date, confirmed_time, counter_date, counter_time, staff_id, staff_manually_assigned, resource_id, booking_mode, slot_id, class_id, service_id, package_id, ticket_cost, same_name_warning, calendar_color')
       .eq('provider_id', provider.id)
       .in('status', ['pending', 'approved', 'visited', 'counter_proposed'])
       .gte('reserved_date', from)
@@ -155,6 +155,11 @@ export async function GET(request) {
       resource_name: r.resource_id ? resourceMap[r.resource_id] || null : null,
       // 予約の詳細で店舗が選んだ色（2026-11-26）。画面の style に入るため形を確かめてから返す
       calendar_color: /^#[0-9a-f]{6}$/.test(r.calendar_color || '') ? r.calendar_color : null,
+      // 予約変更パネルで終了・メニュー・チケット有無を編集するために返す（2026-12-20 店舗フィードバック）
+      end_time: r.end_time ? String(r.end_time).slice(0, 5) : null,
+      service_id: r.service_id || null,
+      package_id: r.package_id || null,
+      ticket_cost: r.ticket_cost || 1,
       // メニューを選ばない手動予約は、入れた終了時刻の長さ（2026-11-10）
       duration_minutes: endDur(r) || (r.slot_id && slotDurationMap[r.slot_id]) || (r.service_id && serviceDurationMap[r.service_id]) || null,
     }))
