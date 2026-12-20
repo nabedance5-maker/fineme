@@ -663,6 +663,8 @@ const DASHBOARD_CSS = `
       .lbl-chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
       .lbl-chip { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: #ece7dc; color: #1a1410; }
       .lbl-chip.lbl-type { background: #1a1410; color: #fff; }
+      .lbl-chip.lbl-estimated { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+      .lbl-chip.lbl-unknown { background: #fee2e2; color: #991b1b; border: 1px solid #f87171; }
       .lbl-manage { margin: 0 0 12px; padding: 14px; border: 1px solid rgba(26,20,16,0.12); border-radius: 12px; background: #fff; }
       .lbl-manage[hidden], .cf-panel[hidden] { display: none; }
       .lbl-manage-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; color: #1a1410; }
@@ -8895,7 +8897,7 @@ export default function ProviderDashboardPage() {
       }
 
       // ── 詳しい絞り込み（でお要望 2026-10-17） ──
-      const CF_IDS = ['cf-kind', 'cf-type', 'cf-tag', 'cf-line', 'cf-visits', 'cf-last', 'cf-next', 'cf-staff', 'cf-pkg', 'cf-mem', 'cf-bday', 'cf-gender', 'cf-note'];
+      const CF_IDS = ['cf-kind', 'cf-type', 'cf-tag', 'cf-line', 'cf-visits', 'cf-last', 'cf-next', 'cf-staff', 'cf-pkg', 'cf-review', 'cf-mem', 'cf-bday', 'cf-gender', 'cf-note'];
       const cfVal = id => document.getElementById(id)?.value || '';
       function cfActiveCount() { return CF_IDS.filter(id => cfVal(id)).length; }
       function passesExtraFilters(c, isManual, vals) {
@@ -8928,6 +8930,9 @@ export default function ProviderDashboardPage() {
         if (v['cf-pkg'] === 'yes' && !pk) return false;
         if (v['cf-pkg'] === 'low' && !(!isManual && c.package_low)) return false;
         if (v['cf-pkg'] === 'no' && pk) return false;
+        if (v['cf-review'] === 'estimated' && c.package_review !== 'estimated') return false;
+        if (v['cf-review'] === 'unknown' && c.package_review !== 'unknown') return false;
+        if (v['cf-review'] === 'any' && !c.package_review) return false;
         const mem = !isManual && !!c.membership_active;
         if (v['cf-mem'] === 'yes' && !mem) return false;
         if (v['cf-mem'] === 'no' && mem) return false;
@@ -9224,6 +9229,7 @@ export default function ProviderDashboardPage() {
               <span class="fx-cust-sub">${esc(sub)}</span>
               ${dup ? `<span class="fx-cust-sub fx-dup">${isManual ? `Fineme会員の「${esc(dup.customer_name)}」さんと同じ方かもしれません` : '同じ方かもしれないFineme未登録の行があります'}<button type="button" class="fx-dup-btn" data-cust-dup="${isManual ? `link:${c.id}:${dup.user_id}` : `link:${dup}:${c.user_id}`}">確かめて紐付ける</button></span>` : ''}
               ${twin ? `<span class="fx-cust-sub fx-dup">同じ名前・電話番号の会員がもう1人います（${esc(twin.map(o => (o.member_number != null ? fmtNo(o.member_number) : o.customer_name)).join('・'))}）<button type="button" class="fx-dup-btn" data-cust-dup="merge:${c.user_id}:${twin[0].user_id}">確かめてまとめる</button></span>` : ''}
+              ${c.package_review ? `<span class="lbl-chips"><span class="lbl-chip ${c.package_review === 'estimated' ? 'lbl-estimated' : 'lbl-unknown'}">${c.package_review === 'estimated' ? '回数券 推測' : '回数券 要確認'}</span></span>` : ''}
               ${labelChipsHtml(c, isManual)}
             </span>
             <span class="fx-cust-right">
@@ -10226,12 +10232,15 @@ export default function ProviderDashboardPage() {
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <strong style="font-size:13px;">${caEsc(p.package_name || '回数券')}</strong>
             <span style="font-size:11px;padding:1px 8px;border-radius:99px;background:${state === '利用中' ? 'rgba(22,163,74,0.12);color:#15803d' : '#f3f4f6;color:#6b7280'};">${state}</span>
+            ${p.review ? '<span style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;">推測</span>' : ''}
             <span style="margin-left:auto;font-size:13px;font-weight:800;">${unlimited ? '通い放題' : `残り ${p.remaining_sessions}回`}<span style="font-size:11px;font-weight:400;color:#6b7280;">${unlimited ? '' : ` / 消化 ${p.used_sessions}回`}</span></span>
           </div>
+          ${p.review ? `<div style="font-size:12px;line-height:1.6;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;margin-top:8px;">この回数券は代行時に推測で入力されています。${p.review.note ? `<br>${caEsc(p.review.note)}` : ''}${p.review.source_url ? `<br><a href="${caEsc(p.review.source_url)}" target="_blank" rel="noopener noreferrer">根拠の資料を開く</a>` : ''}<br>内容が合っていれば「確定」を、違う場合は「編集」で残り回数を直してください。</div>` : ''}
           <div style="font-size:11.5px;color:#6b7280;margin-top:4px;">購入 ${caEsc(caDate(p.purchased_at))}・有効期限 ${expiryVal ? caEsc(caDate(expiryVal)) : 'なし'}${p.last_used_at ? `・最後の消化 ${caEsc(caDate(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date(p.last_used_at))))}` : ''}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
             ${!unlimited ? `<button type="button" class="fx-pill" data-ca-act="use">1回消化</button>` : ''}
             ${p.last_usage_id ? `<button type="button" class="fx-pill" data-ca-act="undo">直近の消化を取り消す</button>` : ''}
+            ${p.review ? '<button type="button" class="fx-pill-gold" data-ca-act="confirm-review">確定</button>' : ''}
             <button type="button" class="fx-pill" data-ca-act="edit">編集</button>
             <button type="button" class="fx-pill" data-ca-act="delete" style="color:#b91c1c;">削除</button>
             ${p.package_type === 'subscription' && p.subscription_status !== 'cancelled' ? `<button type="button" class="fx-pill" data-ca-act="cancel" style="color:#dc2626;">自動付与を解約</button>` : ''}
@@ -10296,6 +10305,9 @@ export default function ProviderDashboardPage() {
         } else if (act === 'delete') {
           if (!confirm('このチケットを削除しますか？（使った記録も消えます。元に戻せません）')) return;
           res = await fetch(`/api/provider/customer-packages/${pkgId}`, { method: 'DELETE', headers: caHeaders() });
+        } else if (act === 'confirm-review') {
+          if (!confirm('この回数券の内容で確定しますか？（推測のバッジが消えます）')) return;
+          res = await fetch(`/api/provider/customer-packages/${pkgId}`, { method: 'PATCH', headers: caHeaders(), body: JSON.stringify({ confirm_review: true }) });
         } else if (act === 'cancel') {
           if (!confirm('月額の自動付与を解約しますか？（次回以降のチケット付与が止まります）')) return;
           res = await fetch(`/api/provider/customer-packages/${pkgId}`, { method: 'PATCH', headers: caHeaders(), body: JSON.stringify({ subscription_status: 'cancelled' }) });
@@ -10308,7 +10320,7 @@ export default function ProviderDashboardPage() {
         }
         if (!res) return;
         if (!res.ok) { const d = await res.json().catch(() => ({})); showToast('エラー: ' + (d.error || res.status)); return; }
-        showToast(act === 'delete' ? '削除しました' : act === 'save' ? '回数券を更新しました' : act === 'use' ? '1回消化しました' : act === 'undo' ? '消化を取り消しました' : '解約しました');
+        showToast(act === 'confirm-review' ? '確定しました' : act === 'delete' ? '削除しました' : act === 'save' ? '回数券を更新しました' : act === 'use' ? '1回消化しました' : act === 'undo' ? '消化を取り消しました' : '解約しました');
         loadCustActivity();
       }
 
@@ -10332,8 +10344,8 @@ export default function ProviderDashboardPage() {
           <details style="margin-top:4px;" ${pkgs.some(p => !p.expired && !p.used_up) ? 'open' : ''}>
             <summary style="cursor:pointer;font-size:13px;font-weight:700;">チケット・回数券（${pkgs.length}件）</summary>
             <div style="margin-top:8px;">
-              ${isManual ? '<p class="muted" style="font-size:12px;margin:4px 0;">チケット・回数券はまだありません。</p>'
-                : (pkgs.length ? pkgs.map(caPackageRow).join('') : '<p class="muted" style="font-size:12px;margin:4px 0;">チケット・回数券はまだありません。</p>')}
+              ${d.package_review && d.package_review.kind === 'unknown' ? `<div style="font-size:12px;line-height:1.6;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;margin-bottom:8px;"><b>回数券 要確認</b><br>代行時に回数券の内容が確定できなかったお客様です。${d.package_review.note ? `<br>${caEsc(d.package_review.note)}` : ''}${d.package_review.source_url ? `<br><a href="${caEsc(d.package_review.source_url)}" target="_blank" rel="noopener noreferrer">根拠の資料を開く</a>` : ''}<br>正しい回数券を付けたら「確定」でこの表示を消せます。<br><button type="button" class="fx-pill-gold" data-ca-review-confirm style="margin-top:6px;">確定</button></div>` : ''}
+              ${pkgs.length ? pkgs.map(caPackageRow).join('') : '<p class="muted" style="font-size:12px;margin:4px 0;">チケット・回数券はまだありません。</p>'}
               <div data-ca-grant class="ca-sub"></div>
               ${isManual ? `<div class="sm-inline" data-ca-tomember style="margin-top:6px"><input type="email" placeholder="メールアドレス（任意）" data-ca-tm-email style="flex:1 1 200px"><button type="button" class="btn btn-ghost" data-ca-tm-go>アカウントを用意する（月額プランの入会リンクや、ご本人のログイン予約に使う）</button></div>` : ''}
             </div>
@@ -10344,6 +10356,15 @@ export default function ProviderDashboardPage() {
           ${caResBlock('グループレッスン', d.lessons || {}, 'グループレッスンの予約はまだありません。')}
           ${isManual && d.matched_by ? `<p class="muted" style="font-size:11px;margin:6px 0 0;">Fineme未登録のお客様の予約は、${caEsc(d.matched_by)}を表示しています。</p>` : ''}
         `;
+        custActivityEl.querySelector('[data-ca-review-confirm]')?.addEventListener('click', async e => {
+          if (!confirm('回数券の確認が済んだものとして確定しますか？（要確認のバッジが消えます）')) return;
+          e.target.disabled = true;
+          const body = currentCustType === 'manual' ? { action: 'confirm', manual_id: currentCustUid } : { action: 'confirm', user_id: currentCustUid };
+          const r = await fetch('/api/provider/package-review', { method: 'POST', headers: caHeaders(), body: JSON.stringify(body) });
+          if (!r.ok) { const dd = await r.json().catch(() => ({})); showToast('エラー: ' + (dd.error || r.status)); e.target.disabled = false; return; }
+          showToast('確定しました');
+          loadCustActivity(); loadAll();
+        });
         custActivityEl.querySelectorAll('[data-ca-pkg]').forEach(box => {
           box.querySelectorAll('[data-ca-act]').forEach(btn => btn.addEventListener('click', () => caPackageAction(box.dataset.caPkg, btn.dataset.caAct, box)));
         });
@@ -20716,6 +20737,7 @@ export default function ProviderDashboardPage() {
               <label>次回予約<select id="cf-next"><option value="">すべて</option><option value="yes">あり</option><option value="no">なし</option></select></label>
               <label>担当スタッフ<select id="cf-staff"><option value="">すべて</option><option value="none">担当なし</option></select></label>
               <label>チケット<select id="cf-pkg"><option value="">すべて</option><option value="yes">使えるチケットあり</option><option value="low">残り1枚以下</option><option value="no">なし</option></select></label>
+              <label>回数券の確認<select id="cf-review"><option value="">すべて</option><option value="any">推測・要確認あり</option><option value="estimated">推測入力あり</option><option value="unknown">回数券 要確認</option></select></label>
               <label>会員プラン（月額）<select id="cf-mem"><option value="">すべて</option><option value="yes">入会中</option><option value="no">なし</option></select></label>
               <label>誕生月<select id="cf-bday"><option value="">すべて</option><option value="this">今月</option><option value="next">来月</option></select></label>
               <label>性別<select id="cf-gender"><option value="">すべて</option><option value="female">女性</option><option value="male">男性</option><option value="other">その他</option><option value="unknown">未登録</option></select></label>

@@ -5,6 +5,7 @@ import { getSupabase } from '@/lib/supabase';
 import { withAudit } from '@/lib/activity-log';
 import { memberAuth } from '@/lib/provider-members';
 import { providerCustomerIds } from '@/lib/broadcast';
+import { PACKAGE_REVIEW_SEGMENT_NAME } from '@/lib/package-review';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 const nameOf = v => String(v || '').trim().slice(0, 40);
@@ -20,7 +21,7 @@ export async function GET(request) {
     supabase.from('provider_customer_labels').select('user_id, manual_id, member_type_id, tag_ids').eq('provider_id', pid).limit(20000),
     supabase.from('provider_customer_segments').select('id, name, filters').eq('provider_id', pid).order('created_at'),
   ]);
-  return Response.json({ types: types.data || [], tags: tags.data || [], labels: labels.data || [], segments: segments.data || [] });
+  return Response.json({ types: types.data || [], tags: tags.data || [], labels: labels.data || [], segments: (segments.data || []).filter(x => x.name !== PACKAGE_REVIEW_SEGMENT_NAME) });
 }
 
 async function __POST(request) {
@@ -86,14 +87,14 @@ async function __POST(request) {
       return Response.json({ ok: true, member_type_id, tag_ids });
     }
     case 'segment_add': {
-      const name = nameOf(b.name); if (!name) return bad('名前を入れてください');
+      const name = nameOf(b.name); if (!name || name === PACKAGE_REVIEW_SEGMENT_NAME) return bad('名前を入れてください');
       const filters = b.filters && typeof b.filters === 'object' ? b.filters : {};
       if (JSON.stringify(filters).length > 4000) return bad('条件が多すぎます');
       const { data } = await supabase.from('provider_customer_segments').insert({ provider_id: pid, name, filters }).select().single();
       return Response.json(data);
     }
     case 'segment_delete':
-      await supabase.from('provider_customer_segments').delete().eq('id', b.id).eq('provider_id', pid);
+      await supabase.from('provider_customer_segments').delete().eq('id', b.id).eq('provider_id', pid).neq('name', PACKAGE_REVIEW_SEGMENT_NAME);
       return Response.json({ ok: true });
     default:
       return bad('操作の種類が正しくありません');

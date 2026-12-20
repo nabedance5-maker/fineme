@@ -11,6 +11,7 @@ import { isOwnerTestEmail } from '@/lib/is-owner-email';
 import { DEMO_STORE_EMAIL } from '@/lib/demo';
 import { placeholderUsers } from '@/lib/customer-merge';
 import { removedUserIds } from '@/lib/customer-removals';
+import { loadPackageReviews, reviewKindOf } from '@/lib/package-review';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 
@@ -237,6 +238,11 @@ export async function GET(request) {
     if (d >= todayJst && (!nextBooked[r.user_id] || d < nextBooked[r.user_id])) nextBooked[r.user_id] = d;
   });
   // お店が作っただけのアカウント（本人はFinemeを使っていない）の区別（2026-12-04 一覧で連携の状態が分かるように）
+  // 回数券の推測・要確認バッジ（2026-12-20）：代行時の推測入力／不明の絞り込み用
+  const reviewItems = await loadPackageReviews(supabase, provider.id);
+  const { data: linkedManuals } = await supabase.from('provider_manual_customers')
+    .select('id, linked_user_id').eq('provider_id', provider.id).not('linked_user_id', 'is', null);
+  const manualIdByUser = Object.fromEntries((linkedManuals || []).map(m => [m.linked_user_id, m.id]));
   let placeholders = new Set();
   try { placeholders = await placeholderUsers(userIds); } catch { /* 区別できない時は連携済みとして出す */ }
   const attrsOf = uid => ({
@@ -249,6 +255,7 @@ export async function GET(request) {
     package_low: !!pkgInfo[uid]?.low,
     membership_active: memberActive.has(uid),
     next_booked_date: nextBooked[uid] || null,
+    package_review: reviewKindOf(reviewItems, { manual_id: manualIdByUser[uid], user_id: uid }),
   });
 
   const result = logs.map(l => {
