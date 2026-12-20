@@ -10,6 +10,7 @@ import { withAudit, logCustomerActivity } from '@/lib/activity-log';
 import { providerRecipients } from '@/lib/provider-recipients';
 import { checkStoreBooking, addMinutes } from '@/lib/booking-check';
 import { reservationMinutes } from '@/lib/availability-engine';
+import { buildEditedNote, freeNoteOf, ticketMenuChangeError } from '@/lib/reservation-edit';
 
 export async function GET(request, context) {
   try {
@@ -53,29 +54,84 @@ async function __PATCH(request, context) {
     const body = await request.json();
     const { status, action, counter_proposal, counter_date, counter_time, confirmed_date, confirmed_time } = body;
 
-    // 予約の日時変更（2026-11-10 渡邉要望：予約の詳細から「予約変更」）。店舗本人が、確定した予約の日時を変える。
-    // ステータスはそのまま（チケットの扱いも変わらない）。notify ならお客様にメール・LINEでお知らせする
+    // 予約の変更（2026-11-10 渡邉要望：予約の詳細から「予約変更」。2026-12-20 店舗フィードバックで
+    // 開始日時だけでなく終了・メニュー・メモも既存予約のまま編集できるよう拡張。年末のリスケで
+    // 内容が変わり所要時間が長く/短くなるケースに対応）。店舗本人が、確定した予約を変更する。
+    // ステータスはそのまま。notify ならお客様にメール・LINEでお知らせする。
+    // end_time / service_id / note を送らない旧クライアントは従来どおり同じ長さで移動する。
     if (action === 'reschedule') {
       const { data: me } = await db.from('providers').select('id, name, booking_unit, business_hours, booking_interval_minutes, store_capacity, enabled_features, plan').eq('email', user.email).single();
       if (!me || me.id !== existing.provider_id) return Response.json({ error: 'この予約を操作する権限がありません' }, { status: 403 });
-      if (existing.status !== 'approved') return Response.json({ error: '確定した予約だけ日時を変えられます（リクエスト中の予約は「代わりの日時を提案」から）' }, { status: 400 });
+      if (existing.status !== 'approved') return Response.json({ error: '確定した予約だけ変更できます（リクエスト中の予約は「代わりの日時を提案」から）' }, { status: 400 });
       const nd = String(body.date || ''), nt = String(body.time || '').slice(0, 5);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(nd) || !/^\d{2}:\d{2}$/.test(nt)) return Response.json({ error: '日付と時刻を選んでください' }, { status: 400 });
       const before = { date: existing.confirmed_date || existing.reserved_date, time: String(existing.confirmed_time || existing.start_time || '').slice(0, 5) };
-      // 新しい時間に、担当・部屋・お客様が空いているか（同じ長さで動かす。2026-11-10）
-      const { data: full } = await db.from('reservations').select('id, user_id, user_name, user_contact, staff_id, resource_id, service_id, slot_id, start_time, confirmed_time, end_time, class_id').eq('id', id).single();
+      const { data: full } = await db.from('reservations').select('id, user_id, user_name, user_contact, staff_id, resource_id, service_id, slot_id, start_time, confirmed_time, end_time, class_id, note, package_id, ticket_cost').eq('id', id).single();
+      if (!full) return Response.json({ error: '予約が見つかりません' }, { status: 404 });
+      if (full.class_id) return Response.json({ error: 'グループレッスンの予約はここでは変更できません' }, { status: 400 });
+      before.end_time = full.end_time ? String(full.end_time).slice(0, 5) : null;
+
+      // メニュー変更（service_id キーが来た時だけ。null は「選ばない」への変更）
+      const serviceKeySent = Object.prototype.hasOwnProperty.call(body, 'service_id');
+      const newServiceId = serviceKeySent ? (body.service_id || null) : (full.service_id || null);
+      const serviceChanged = serviceKeySent && newServiceId !== (full.service_id || null);
+      let newService = null, oldService = null;
+      const svcIds = [...new Set([full.service_id, newServiceId].filter(Boolean))];
+      if (svcIds.length) {
+        const { data: rows } = await db.from('provider_services').select('id, name, price, duration_minutes, ticket_ids, ticket_cost, ticket_only').in('id', svcIds).eq('provider_id', me.id);
+        oldService = (rows || []).find(x => x.id === full.service_id) || null;
+        newService = (rows || []).find(x => x.id === newServiceId) || null;
+      }
+      if (serviceChanged && newServiceId && !newService) return Response.json({ error: 'メニューが見つかりません' }, { status: 400 });
+      before.service_name = oldService?.name || ((full.note || '').match(/【メニュー】([^\n（(]+)/) || [])[1]?.trim() || null;
+
+      // チケット/回数券付きは、使えるチケットで枚数も同じ場合だけメニュー変更可（lib/reservation-edit）
+      if (serviceChanged) {
+        let packageTicketId = null;
+        if (full.package_id) {
+          const { data: pkg } = await db.from('customer_packages').select('ticket_id').eq('id', full.package_id).maybeSingle();
+          packageTicketId = pkg?.ticket_id || null;
+        }
+        const terr = ticketMenuChangeError({ hasPackage: !!full.package_id, oldServiceId: full.service_id, newServiceId, newService, packageTicketId, currentTicketCost: full.ticket_cost });
+        if (terr) return Response.json({ error: terr, code: 'ticket_menu' }, { status: 409 });
+      }
+
+      // 終了時刻：指定があればそれ、無ければ従来どおり同じ長さで移動
       let slotDur = {}, svcs = {};
       if (full.slot_id) { const { data: sl } = await db.from('provider_slots').select('start_time, end_time').eq('id', full.slot_id).maybeSingle(); if (sl) { const m = t => { const [h, mm] = String(t).split(':').map(Number); return h * 60 + (mm || 0); }; slotDur = { [full.slot_id]: m(sl.end_time) - m(sl.start_time) }; } }
-      if (full.service_id) { const { data: sv } = await db.from('provider_services').select('id, duration_minutes').eq('id', full.service_id).maybeSingle(); if (sv) svcs = { [sv.id]: sv }; }
-      const newEnd = addMinutes(nt, reservationMinutes(full, slotDur, svcs));
-      const chk = await checkStoreBooking(db, me, { date: nd, startTime: nt, endTime: newEnd, staffId: full.staff_id, resourceId: full.resource_id, serviceId: full.service_id, userId: full.user_id, userName: full.user_name, userContact: full.user_contact, excludeId: id, allowOutsideHours: !!body.allow_outside_hours });
+      if (oldService) svcs = { [oldService.id]: oldService };
+      const sentEnd = /^\d{2}:\d{2}$/.test(String(body.end_time || '')) ? String(body.end_time).slice(0, 5) : null;
+      const newEnd = sentEnd || addMinutes(nt, reservationMinutes(full, slotDur, svcs));
+      const toMin = t => { const [h, mm] = String(t).split(':').map(Number); return h * 60 + (mm || 0); };
+      if (toMin(newEnd) <= toMin(nt)) return Response.json({ error: '終わりの時刻を、始まりより後にしてください' }, { status: 400 });
+      if (toMin(newEnd) - toMin(nt) > 12 * 60) return Response.json({ error: '予約の長さが長すぎます（12時間まで）' }, { status: 400 });
+
+      // 新しい時間・メニューで、担当・部屋・お客様が空いているか
+      const chk = await checkStoreBooking(db, me, { date: nd, startTime: nt, endTime: newEnd, staffId: full.staff_id, resourceId: full.resource_id, serviceId: newServiceId, userId: full.user_id, userName: full.user_name, userContact: full.user_contact, excludeId: id, allowOutsideHours: !!body.allow_outside_hours });
       if (!chk.ok) return Response.json({ error: chk.error, code: chk.code || null }, { status: 409 });
-      // 予約日（カレンダーの読み込み範囲の基準）も揃える。即時予約の枠は元の時間のままになるため外して空ける（所要時間はメニューから）
-      const { data, error } = await db.from('reservations').update({ confirmed_date: nd, confirmed_time: nt, reserved_date: nd, start_time: nt, end_time: newEnd, slot_id: null, staff_id: chk.staffId || full.staff_id, resource_id: chk.resourceId || full.resource_id }).eq('id', id).select().single();
+
+      const updates = { confirmed_date: nd, confirmed_time: nt, reserved_date: nd, start_time: nt, end_time: newEnd, slot_id: null, staff_id: chk.staffId || full.staff_id, resource_id: chk.resourceId || full.resource_id };
+      if (serviceChanged) {
+        updates.service_id = newServiceId;
+        // チケット付きは枚数一致を確認済みなのでそのまま。単発は新メニューの枚数に揃える
+        // （後から「使用チケットを変更」で付け替える時に正しい枚数になる）
+        if (!full.package_id) updates.ticket_cost = newService ? (newService.ticket_cost || 1) : 1;
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'note') || serviceChanged) {
+        // メモ未送信でメニューだけ変わった場合は、自由記述は元のまま
+        updates.note = buildEditedNote({
+          oldNote: full.note,
+          freeNote: Object.prototype.hasOwnProperty.call(body, 'note') ? String(body.note || '').slice(0, 2000) : freeNoteOf(full.note),
+          serviceChanged, service: newService, hasPackage: !!full.package_id,
+        });
+      }
+      const { data, error } = await db.from('reservations').update(updates).eq('id', id).select().single();
       if (error) return Response.json({ error: error.message }, { status: 500 });
       if (body.notify) {
-        try { await sendReservationRescheduledEmail({ reservation: data, before, providerName: me.name }); } catch (e) { console.error('[reschedule email]', e); }
-        await notifyCustomerLine(db, { userId: data.user_id, providerId: data.provider_id, message: `【${me.name || '店舗'}】ご予約の日時を変更しました。\n変更前: ${before.date} ${before.time}\n変更後: ${nd} ${nt}\nご都合が合わない場合は店舗へご連絡ください。` });
+        const after = { date: nd, time: nt, end_time: newEnd, service_name: serviceChanged ? (newService?.name || null) : before.service_name };
+        try { await sendReservationRescheduledEmail({ reservation: data, before, after, providerName: me.name }); } catch (e) { console.error('[reschedule email]', e); }
+        const menuLine = serviceChanged ? `\nメニュー: ${before.service_name || 'なし'} → ${after.service_name || 'なし'}` : '';
+        await notifyCustomerLine(db, { userId: data.user_id, providerId: data.provider_id, message: `【${me.name || '店舗'}】ご予約を変更しました。\n変更前: ${before.date} ${before.time}${before.end_time ? `〜${before.end_time}` : ''}\n変更後: ${nd} ${nt}〜${newEnd}${menuLine}\nご都合が合わない場合は店舗へご連絡ください。` });
       }
       return Response.json(data);
     }

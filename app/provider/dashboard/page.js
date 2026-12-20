@@ -53,6 +53,41 @@ const _sb = createClient(
 // このファイル内で掲載者ログインへ遷移する箇所は全てこの定数を使うこと。新しく
 // ログインへの導線を足す時は絶対に'/login'を直書きしない）。
 const PROVIDER_LOGIN_URL = '/login?type=provider';
+
+// 時刻は5分単位で選ぶ（2026-12-20 店舗フィードバック：新規予約の時間セレクトが1分単位で遅い。
+// input type=time の step=300 は iOS Safari の分ホイールに効かないため、5分刻みの select にする。
+// 既存の値が5分刻みでない予約（例 14:03）を開いた時は、その値を選択肢に含めて消えたり
+// 勝手に丸まったりしないようにする）
+function time5Values(current) {
+  const vals = [];
+  for (let m = 0; m < 24 * 60; m += 5) vals.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+  const cur = /^\d{2}:\d{2}$/.test(String(current || '')) ? String(current).slice(0, 5) : '';
+  if (cur && !vals.includes(cur)) { vals.push(cur); vals.sort(); }
+  return vals;
+}
+function time5OptionsHtml(current) {
+  const cur = String(current || '').slice(0, 5);
+  return time5Values(cur).map(v => `<option value="${v}"${v === cur ? ' selected' : ''}>${v}</option>`).join('');
+}
+// select に無い時刻（メニューの長さで計算した終了など）を入れても値が消えないようにする
+function setTime5(el, value) {
+  if (!el || !value) return;
+  const v = String(value).slice(0, 5);
+  if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === v)) {
+    const opt = document.createElement('option');
+    opt.value = v; opt.textContent = v;
+    const after = [...el.options].find(o => o.value > v);
+    el.insertBefore(opt, after || null);
+  }
+  el.value = v;
+}
+function TimeSelect5({ id, defaultValue, style }) {
+  return (
+    <select id={id} style={style} defaultValue={defaultValue || ''}>
+      {time5Values(defaultValue).map(v => <option key={v} value={v}>{v}</option>)}
+    </select>
+  );
+}
 // デモのタブ（/demo から入った）では、ログインが切れた時・ログアウトした時の行き先をデモの入口にする（2026-11-15 渡邉報告：
 // デモでログインが切れると本番のログイン画面に飛ばされた）。back は encodeURIComponent 済みのパス
 function isDemoTab() {
@@ -15567,12 +15602,12 @@ export default function ProviderDashboardPage() {
         const svc = (manualServices || []).find(x => x.id === manualServiceEl?.value);
         if (manualEndEl && manualStartEl) {
           if (svc?.duration_minutes) {
-            manualEndEl.value = plusMin(manualStartEl.value, svc.duration_minutes);
+            setTime5(manualEndEl, plusMin(manualStartEl.value, svc.duration_minutes));
             manualEndEl.disabled = true;
             if (manualTimeNoteEl) manualTimeNoteEl.textContent = `メニューの長さ（${svc.duration_minutes}分）で終わりの時刻が決まります`;
           } else {
             manualEndEl.disabled = false;
-            if (!manualEndEl.value || manualEndEl.value <= manualStartEl.value) manualEndEl.value = plusMin(manualStartEl.value, 60);
+            if (!manualEndEl.value || manualEndEl.value <= manualStartEl.value) setTime5(manualEndEl, plusMin(manualStartEl.value, 60));
             if (manualTimeNoteEl) manualTimeNoteEl.textContent = 'メニューを選ばない時は、終わりの時刻を入れてください';
           }
         }
@@ -15585,8 +15620,8 @@ export default function ProviderDashboardPage() {
       manualServiceEl?.addEventListener('change', () => { refreshManualTickets(); syncManualService(); });
       manualStartEl?.addEventListener('change', () => {
         const svc = (manualServices || []).find(x => x.id === manualServiceEl?.value);
-        if (svc?.duration_minutes) manualEndEl.value = plusMin(manualStartEl.value, svc.duration_minutes);
-        else if (manualEndEl.value <= manualStartEl.value) manualEndEl.value = plusMin(manualStartEl.value, 60);
+        if (svc?.duration_minutes) setTime5(manualEndEl, plusMin(manualStartEl.value, svc.duration_minutes));
+        else if (manualEndEl.value <= manualStartEl.value) setTime5(manualEndEl, plusMin(manualStartEl.value, 60));
         if (manualCtx) { manualCtx.time = manualStartEl.value; if (manualWhenEl) manualWhenEl.textContent = `${manualCtx.date} ${manualStartEl.value}〜`; }
       });
       bindMemberSearch(
@@ -15612,15 +15647,15 @@ export default function ProviderDashboardPage() {
         if (manualBlockReasonEl) manualBlockReasonEl.value = '';
         manualAskMenusEl?.querySelectorAll('input').forEach(c => { c.checked = false; });
         if (manualModeAskBtn) manualModeAskBtn.style.display = (colGroupKey === 'resource_id' || colGroupKey === 'class_id') ? 'none' : '';
-        if (manualBlockStartEl) manualBlockStartEl.value = time;
+        setTime5(manualBlockStartEl, time);
         if (manualBlockEndEl) {
           const endMin = Math.min(RANGE_END_MIN, clamped + 30);
-          manualBlockEndEl.value = `${String(Math.floor(endMin / 60)).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`;
+          setTime5(manualBlockEndEl, `${String(Math.floor(endMin / 60)).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`);
         }
         if (manualMsgEl) manualMsgEl.textContent = '';
         setManualSelectedMember(null, '');
-        if (manualStartEl) manualStartEl.value = time;
-        if (manualEndEl) manualEndEl.value = plusMin(time, 60);
+        setTime5(manualStartEl, time);
+        setTime5(manualEndEl, plusMin(time, 60));
         loadManualServices().then(() => { if (manualServiceEl) manualServiceEl.value = ''; refreshManualTickets(); syncManualService(); });
         // 合体ビューではスタッフ列・部屋列どちらをタップしたかでcolGroupKeyが変わるため、
         // タップした列自身のgroupKeyでどちらのプルダウンを事前選択するか決める。
@@ -15637,10 +15672,10 @@ export default function ProviderDashboardPage() {
             ? classList.map(c => `<option value="${c.id}"${colGroupKey === 'class_id' && c.id === colId ? ' selected' : ''}>${esc(c.name)}</option>`).join('')
             : '<option value="">グループレッスンがありません</option>';
         }
-        if (manualClassStartEl) manualClassStartEl.value = time;
+        setTime5(manualClassStartEl, time);
         if (manualClassEndEl) {
           const endMin = Math.min(RANGE_END_MIN, clamped + 60);
-          manualClassEndEl.value = `${String(Math.floor(endMin / 60)).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`;
+          setTime5(manualClassEndEl, `${String(Math.floor(endMin / 60)).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`);
         }
         if (manualClassCapacityEl) manualClassCapacityEl.value = '';
         const isClassColumn = colGroupKey === 'class_id';
@@ -15981,15 +16016,31 @@ export default function ProviderDashboardPage() {
           btns.push(b('visit-fix', '来ていた（来店済みに直す）'));
         }
         const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+        // 終了時刻の初期値：入っている終了時刻、無ければ開始＋長さ（2026-12-20 店舗フィードバック）
+        const rsStart = (r.time || '').slice(0, 5);
+        const rsEnd = (r.end_time || '').slice(0, 5) || (rsStart ? plusMin(rsStart, r.duration_minutes || 60) : '');
+        // メモ欄は自由記述だけ（【メニュー】等の構造化行はサーバー側で保つ）
+        const rsFreeNote = String(r.note || '')
+          .replace(/【第[23]希望】\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}/g, '')
+          .replace(/【メニュー】[^\n]*/g, '')
+          .replace(/【New Me Navi より】[\s\S]*?(?=\n\n|$)/, '')
+          .trim();
         return `${btns.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${btns.join('')}</div>` : ''}
           <div data-cal-panel="reschedule" style="display:none;margin-top:10px;padding:10px 12px;border:1px solid rgba(26,20,16,0.15);border-radius:10px">
-            <p style="margin:0 0 6px;font-size:12.5px;font-weight:700">新しい日時</p>
+            <p style="margin:0 0 6px;font-size:12.5px;font-weight:700">予約の内容を変更</p>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-              <input type="date" data-rs-date min="${today}" value="${esc(r.date || '')}" style="padding:8px;border:1px solid #d1d5db;border-radius:8px;font-size:14px">
-              <input type="time" data-rs-time step="300" value="${esc((r.time || '').slice(0, 5))}" style="padding:8px;border:1px solid #d1d5db;border-radius:8px;font-size:14px">
+              <input type="date" data-rs-date min="${r.date && r.date < today ? r.date : today}" value="${esc(r.date || '')}" style="padding:8px;border:1px solid #d1d5db;border-radius:8px;font-size:14px">
+              <select data-rs-time aria-label="開始時刻" style="padding:8px;border:1px solid #d1d5db;border-radius:8px;font-size:14px">${time5OptionsHtml((r.time || '').slice(0, 5))}</select>
+              <span style="font-size:13px">〜</span>
+              <select data-rs-end aria-label="終了時刻" style="padding:8px;border:1px solid #d1d5db;border-radius:8px;font-size:14px">${time5OptionsHtml(rsEnd)}</select>
             </div>
+            <label style="display:block;font-size:12.5px;font-weight:700;margin:10px 0 4px">メニュー</label>
+            <select data-rs-service style="width:100%;padding:8px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;box-sizing:border-box"><option value="">読み込み中…</option></select>
+            <p data-rs-note-hint class="muted" style="margin:4px 0 0;font-size:11.5px">メニューを変えると終わりの時刻はメニューの長さに合わせて変わります。終わりの時刻は手でも直せます。</p>
+            <label style="display:block;font-size:12.5px;font-weight:700;margin:10px 0 4px">メモ</label>
+            <textarea data-rs-note style="width:100%;min-height:56px;font-size:13px;padding:8px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box" placeholder="任意">${esc(rsFreeNote)}</textarea>
             <label style="display:flex;gap:6px;align-items:center;font-size:12.5px;margin:8px 0"><input type="checkbox" data-rs-notify checked>お客様にお知らせする（メール・LINE）</label>
-            <button type="button" class="btn" data-rs-go style="font-size:12.5px;padding:8px 14px">この日時に変更する</button>
+            <button type="button" class="btn" data-rs-go style="font-size:12.5px;padding:8px 14px">この内容に変更する</button>
           </div>
           <div data-cal-panel="cancel" style="display:none;margin-top:10px;padding:10px 12px;border:1px solid rgba(185,28,28,0.35);border-radius:10px">
             <p style="margin:0 0 6px;font-size:12.5px;font-weight:700">キャンセルの理由</p>
@@ -16074,12 +16125,51 @@ export default function ProviderDashboardPage() {
         root.querySelectorAll('input[name="cal-cx-kind"]').forEach(x => x.addEventListener('change', () => {
           const note = root.querySelector('[data-cx-note]'); if (note) note.style.display = root.querySelector('input[name="cal-cx-kind"]:checked')?.value === 'store' ? 'block' : 'none';
         }));
+        // 予約変更パネル（2026-12-20 店舗フィードバック）：開始・終了・メニュー・メモを編集できる。
+        // メニューを変えたら終了はメニューの長さに自動追従しつつ、手でも直せる
+        const rsServiceEl = root.querySelector('[data-rs-service]');
+        const rsStartEl = root.querySelector('[data-rs-time]');
+        const rsEndEl = root.querySelector('[data-rs-end]');
+        let rsServices = [], rsServicesLoaded = false;
+        const rsSyncEnd = () => {
+          const svc = rsServices.find(x => x.id === rsServiceEl?.value);
+          if (svc?.duration_minutes && rsStartEl?.value) setTime5(rsEndEl, plusMin(rsStartEl.value, svc.duration_minutes));
+        };
+        if (rsServiceEl) {
+          loadManualServices().then(list => {
+            rsServices = list || [];
+            const cur = r.service_id || '';
+            const opts = ['<option value="">選ばない</option>']
+              .concat(rsServices.map(x => `<option value="${x.id}">${esc(x.name)}${x.duration_minutes ? `（${x.duration_minutes}分）` : ''}${x.is_trial ? '［体験］' : ''}${(x.ticket_ids || []).length ? (x.ticket_only ? `（チケット専用・${x.ticket_cost || 1}枚）` : '（チケットも使える）') : ''}</option>`));
+            // 今のメニューが一覧に無い（削除・非表示等）時は、勝手に外れないよう選択肢に残す
+            if (cur && !rsServices.some(x => x.id === cur)) opts.push(`<option value="${esc(cur)}">現在のメニュー</option>`);
+            rsServiceEl.innerHTML = opts.join('');
+            rsServiceEl.value = cur;
+            rsServicesLoaded = true;
+            if (r.package_id) {
+              const hint = root.querySelector('[data-rs-note-hint]');
+              if (hint) hint.textContent = 'この予約はチケット・回数券を使っています。メニューは、使っているチケットで受けられて枚数が同じものだけに変えられます。';
+            }
+          }).catch(() => { rsServiceEl.innerHTML = '<option value="">メニューを読み込めませんでした</option>'; });
+          rsServiceEl.addEventListener('change', rsSyncEnd);
+          rsStartEl?.addEventListener('change', () => {
+            const svc = rsServices.find(x => x.id === rsServiceEl.value);
+            if (svc?.duration_minutes) rsSyncEnd();
+            else if (rsEndEl && rsStartEl.value && rsEndEl.value <= rsStartEl.value) setTime5(rsEndEl, plusMin(rsStartEl.value, r.duration_minutes || 60));
+          });
+        }
         root.querySelector('[data-rs-go]')?.addEventListener('click', async (e) => {
-          const date = root.querySelector('[data-rs-date]')?.value, time = root.querySelector('[data-rs-time]')?.value;
-          if (!date || !time) { showToast('日付と時刻を選んでください'); return; }
+          const date = root.querySelector('[data-rs-date]')?.value, time = rsStartEl?.value, end = rsEndEl?.value;
+          if (!date || !time || !end) { showToast('日付と時刻を選んでください'); return; }
+          if (end <= time) { showToast('終わりの時刻を、始まりより後にしてください'); return; }
           e.currentTarget.disabled = true;
-          const ok = await patch({ action: 'reschedule', date, time, notify: !!root.querySelector('[data-rs-notify]')?.checked });
-          if (ok) await after('予約の日時を変更しました'); else e.currentTarget.disabled = false;
+          const ok = await patch({
+            action: 'reschedule', date, time, end_time: end,
+            service_id: rsServicesLoaded ? (rsServiceEl.value || null) : (r.service_id || null),
+            note: root.querySelector('[data-rs-note]')?.value ?? '',
+            notify: !!root.querySelector('[data-rs-notify]')?.checked,
+          });
+          if (ok) await after('予約を変更しました'); else e.currentTarget.disabled = false;
         });
         root.querySelector('[data-cx-go]')?.addEventListener('click', async (e) => {
           const store = root.querySelector('input[name="cal-cx-kind"]:checked')?.value === 'store';
@@ -18070,8 +18160,8 @@ export default function ProviderDashboardPage() {
                 </div>
                 <div class="svm-book" data-svm-book>
                   <label class="svm-wide">日付<input type="date" data-svm-book-date value="${bookDate}" /></label>
-                  <label class="svm-half">始まり<input type="time" data-svm-book-time value="${escSm(it.time || '10:00')}" step="300" /></label>
-                  <label class="svm-half">終わり<input type="time" data-svm-book-end value="${plusMinSm(it.time || '10:00', it.minutes || 60)}" step="300" /></label>
+                  <label class="svm-half">始まり<select data-svm-book-time>${time5OptionsHtml(it.time || '10:00')}</select></label>
+                  <label class="svm-half">終わり<select data-svm-book-end>${time5OptionsHtml(plusMinSm(it.time || '10:00', it.minutes || 60))}</select></label>
                   <label class="svm-wide">メニュー<select data-svm-book-service><option value="">選ばない</option></select></label>
                   <label class="svm-wide" data-svm-book-ticket-field style="display:none">使うチケット<select data-svm-book-ticket></select></label>
                   <label class="svm-wide">担当<select data-svm-book-staff><option value="">指名なし</option>${it.staff_id ? `<option value="${escSm(it.staff_id)}" selected>${escSm(it.staff_name || '今日の担当')}</option>` : ''}</select></label>
@@ -18094,7 +18184,7 @@ export default function ProviderDashboardPage() {
         const ticketField = q('[data-svm-book-ticket-field]'), ticketEl = q('[data-svm-book-ticket]'), staffEl = q('[data-svm-book-staff]'), noteEl = q('[data-svm-book-note]');
         let bookServices = [], minutes = it.minutes || 60, ticketSeq = 0, bookReady = false;
         const curSvc = () => bookServices.find(x => x.id === svcEl?.value);
-        const setEnd = () => { if (startEl?.value) endEl.value = plusMinSm(startEl.value, minutes); };
+        const setEnd = () => { if (startEl?.value) setTime5(endEl, plusMinSm(startEl.value, minutes)); };
         startEl?.addEventListener('change', setEnd);
         endEl?.addEventListener('change', () => { const d = toMinSm(endEl.value) - toMinSm(startEl.value); if (d > 0) minutes = d; });
         async function refreshTickets() {
@@ -18969,9 +19059,9 @@ export default function ProviderDashboardPage() {
               <div className="form-field">
                 <label>時間</label>
                 <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                  <input type="time" id="cal-manual-start" step="300" style={{ flex: 1 }} />
+                  <TimeSelect5 id="cal-manual-start" style={{ flex: 1 }} />
                   <span>〜</span>
-                  <input type="time" id="cal-manual-end" step="300" style={{ flex: 1 }} />
+                  <TimeSelect5 id="cal-manual-end" style={{ flex: 1 }} />
                 </div>
                 <p id="cal-manual-time-note" className="muted" style={{ fontSize: '12px', margin: '4px 0 0' }}></p>
               </div>
@@ -18998,8 +19088,8 @@ export default function ProviderDashboardPage() {
             </div>
             <div id="cal-manual-block-fields" style={{ display: 'none' }}>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                <div className="form-field" style={{ flex: '1 1 120px' }}><label>開始</label><input type="time" id="cal-manual-block-start" /></div>
-                <div className="form-field" style={{ flex: '1 1 120px' }}><label>終了</label><input type="time" id="cal-manual-block-end" /></div>
+                <div className="form-field" style={{ flex: '1 1 120px' }}><label>開始</label><TimeSelect5 id="cal-manual-block-start" /></div>
+                <div className="form-field" style={{ flex: '1 1 120px' }}><label>終了</label><TimeSelect5 id="cal-manual-block-end" /></div>
               </div>
               <div className="form-field" id="cal-manual-block-reason-field">
                 <label id="cal-manual-block-reason-label">理由（任意）</label>
@@ -19024,8 +19114,8 @@ export default function ProviderDashboardPage() {
                 <select id="cal-manual-class"></select>
               </div>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                <div className="form-field" style={{ flex: '1 1 120px' }}><label>開始</label><input type="time" id="cal-manual-class-start" /></div>
-                <div className="form-field" style={{ flex: '1 1 120px' }}><label>終了</label><input type="time" id="cal-manual-class-end" /></div>
+                <div className="form-field" style={{ flex: '1 1 120px' }}><label>開始</label><TimeSelect5 id="cal-manual-class-start" /></div>
+                <div className="form-field" style={{ flex: '1 1 120px' }}><label>終了</label><TimeSelect5 id="cal-manual-class-end" /></div>
                 <div className="form-field" style={{ flex: '1 1 100px' }}><label>定員</label><input type="number" min="1" id="cal-manual-class-capacity" placeholder="レッスンの定員" /></div>
               </div>
             </div>
