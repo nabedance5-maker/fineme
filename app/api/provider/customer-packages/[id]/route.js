@@ -9,6 +9,7 @@ export const dynamic = 'force-dynamic';
 import { getSupabase } from '@/lib/supabase';
 import { withAudit } from '@/lib/activity-log';
 import { planLockedResponse } from '@/lib/plan-features';
+import { confirmPackageReview } from '@/lib/package-review';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 
@@ -28,6 +29,18 @@ async function __PATCH(request, { params }) {
   { const locked = planLockedResponse(provider, 'customer_packages'); if (locked) return locked; }
 
   const body = await request.json().catch(() => ({}));
+
+  // 推測バッジの確定（2026-12-20）：問題なければバッジだけ消す
+  if (body.confirm_review === true) {
+    const { data: pkg0 } = await supabase.from('customer_packages').select('id, user_id').eq('id', id).eq('provider_id', provider.id).maybeSingle();
+    if (!pkg0) return Response.json({ error: '見つかりません' }, { status: 404 });
+    const { data: mc } = pkg0.user_id
+      ? await supabase.from('provider_manual_customers').select('id').eq('provider_id', provider.id).eq('linked_user_id', pkg0.user_id).maybeSingle()
+      : { data: null };
+    const prev = await confirmPackageReview(supabase, provider.id,
+      { manual_id: mc?.id, user_id: pkg0.user_id, customer_package_id: id, confirmed_by: '店舗' });
+    return Response.json({ ok: true, cleared: prev });
+  }
 
   if (body.subscription_status === 'cancelled') {
     const { data, error } = await supabase
@@ -62,6 +75,14 @@ async function __PATCH(request, { params }) {
 
   const { data, error } = await supabase.from('customer_packages').update(update).eq('id', id).eq('provider_id', provider.id).select().single();
   if (error || !data) return Response.json({ error: error?.message || '更新できませんでした' }, { status: 500 });
+  // 残り回数を編集して保存したら、推測入力の扱いは外れる（2026-12-20）
+  if (body.remaining_sessions !== undefined) {
+    const { data: mc } = data.user_id
+      ? await supabase.from('provider_manual_customers').select('id').eq('provider_id', provider.id).eq('linked_user_id', data.user_id).maybeSingle()
+      : { data: null };
+    await confirmPackageReview(supabase, provider.id,
+      { manual_id: mc?.id, user_id: data.user_id, customer_package_id: id, confirmed_by: '店舗（編集）' }).catch(() => {});
+  }
   return Response.json(data);
 }
 

@@ -5,6 +5,7 @@ import { getSupabase } from '@/lib/supabase';
 import { ensureCustomerNumbers } from '@/lib/customer-numbers';
 import { withAudit } from '@/lib/activity-log';
 import { normalizeProfile } from '@/lib/customer-profile';
+import { loadPackageReviews, reviewKindOf } from '@/lib/package-review';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 
@@ -38,7 +39,9 @@ export async function GET(request) {
     ? await supabase.from('provider_customer_profiles').select('manual_customer_id, phone, gender, birthday').eq('provider_id', provider.id).in('manual_customer_id', rows.map(r => r.id))
     : { data: [] };
   const profOf = Object.fromEntries((profs || []).map(p => [p.manual_customer_id, p]));
-  return Response.json(rows.map(r => ({ ...r, member_number: numbers[r.id] ?? null, phone: profOf[r.id]?.phone || null, gender: profOf[r.id]?.gender || null, birthday: profOf[r.id]?.birthday || null })));
+  const reviewItems = await loadPackageReviews(supabase, provider.id);
+  return Response.json(rows.map(r => ({ ...r, member_number: numbers[r.id] ?? null, phone: profOf[r.id]?.phone || null, gender: profOf[r.id]?.gender || null, birthday: profOf[r.id]?.birthday || null,
+    package_review: reviewKindOf(reviewItems, { manual_id: r.id, user_id: r.linked_user_id }) })));
 }
 
 async function __POST(request) {

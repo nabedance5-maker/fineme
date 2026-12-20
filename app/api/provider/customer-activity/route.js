@@ -11,6 +11,7 @@
 export const dynamic = 'force-dynamic';
 import { getSupabase } from '@/lib/supabase';
 import { isListedCustomer } from '@/lib/customer-accounts';
+import { loadPackageReviews, reviewOf } from '@/lib/package-review';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 
@@ -170,6 +171,26 @@ export async function GET(request) {
       return byName || byPhone;
     });
     matchedBy = phone.length >= 10 ? 'お名前または電話番号が一致する予約' : 'お名前が一致する予約';
+    // 紐付け済みの非会員顧客は、回数券も会員側アカウントに付いているので一緒に見せる
+    if (manual.linked_user_id) {
+      const { data: pkgs } = await supabase.from('customer_packages')
+        .select('id, package_name, package_type, total_sessions, purchased_at, expires_at, subscription_status, next_grant_at')
+        .eq('provider_id', provider.id).eq('user_id', manual.linked_user_id).order('purchased_at', { ascending: false });
+      if (pkgs?.length) {
+        const { data: usages } = await supabase.from('package_usages').select('id, customer_package_id, used_at, undone_at').in('customer_package_id', pkgs.map(x => x.id));
+        const byPkg = {};
+        (usages || []).filter(u => !u.undone_at).forEach(u => { (byPkg[u.customer_package_id] = byPkg[u.customer_package_id] || []).push(u); });
+        packages = pkgs.map(x => {
+          const used = (byPkg[x.id] || []).sort((a, b) => new Date(b.used_at) - new Date(a.used_at));
+          const unlimited = x.package_type === 'unlimited';
+          const remaining = unlimited ? null : x.total_sessions - used.length;
+          return { ...x, used_sessions: used.length, remaining_sessions: remaining,
+            last_usage_id: used[0]?.id || null, last_used_at: used[0]?.used_at || null,
+            expired: x.expires_at ? new Date(x.expires_at) < new Date() : false,
+            used_up: !unlimited && remaining <= 0 };
+        });
+      }
+    }
   } else {
     return Response.json({ error: 'user_id または manual_id が必要です' }, { status: 400 });
   }
@@ -187,7 +208,25 @@ export async function GET(request) {
   const normal = views.filter(v => !v.class_name);
   const lessons = views.filter(v => v.class_name);
 
+  // 回数券の推測・要確認バッジ（店舗側のみ。お客様本人には見せない）
+  const reviewItems = await loadPackageReviews(supabase, provider.id);
+  let manualLinkedUserId = null;
+  if (manualId) {
+    const { data: m2 } = await supabase.from('provider_manual_customers')
+      .select('linked_user_id').eq('id', manualId).eq('provider_id', provider.id).maybeSingle();
+    manualLinkedUserId = m2?.linked_user_id || null;
+  }
+  const packageReview = reviewOf(reviewItems, { manual_id: manualId, user_id: userId || manualLinkedUserId });
+  packages = packages.map(x => ({
+    ...x,
+    review: packageReview && packageReview.kind === 'estimated'
+      && (!packageReview.customer_package_id || packageReview.customer_package_id === x.id)
+      ? { kind: 'estimated', note: packageReview.note, source_url: packageReview.source_url }
+      : null,
+  }));
+
   return Response.json({
+    package_review: packageReview,
     memberships,
     pending_memberships: pendingMemberships,
     account_has_email: accountHasEmail,
