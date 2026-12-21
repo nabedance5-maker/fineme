@@ -211,12 +211,26 @@ export async function GET(request) {
   // 回数券の推測・要確認バッジ（店舗側のみ。お客様本人には見せない）
   const reviewItems = await loadPackageReviews(supabase, provider.id);
   let manualLinkedUserId = null;
+  let resolvedManualId = manualId || null;
   if (manualId) {
     const { data: m2 } = await supabase.from('provider_manual_customers')
       .select('linked_user_id').eq('id', manualId).eq('provider_id', provider.id).maybeSingle();
     manualLinkedUserId = m2?.linked_user_id || null;
+  } else if (userId) {
+    // 回数券を持つ推測顧客は会員側の行として開かれるが、バッジは非会員顧客IDを
+    // キーに保存されているため、紐付け非会員顧客を逆引きしないとバナーが出ない
+    const { data: m2 } = await supabase.from('provider_manual_customers')
+      .select('id').eq('provider_id', provider.id).eq('linked_user_id', userId).maybeSingle();
+    resolvedManualId = m2?.id || null;
   }
-  const packageReview = reviewOf(reviewItems, { manual_id: manualId, user_id: userId || manualLinkedUserId });
+  let packageReview = reviewOf(reviewItems, { manual_id: resolvedManualId, user_id: userId || manualLinkedUserId });
+  if (!packageReview) {
+    // 回数券IDでもバッジを引けるフォールバック
+    for (const p of packages) {
+      packageReview = reviewOf(reviewItems, { customer_package_id: p.id });
+      if (packageReview) break;
+    }
+  }
   packages = packages.map(x => ({
     ...x,
     review: packageReview && packageReview.kind === 'estimated'
