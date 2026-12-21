@@ -111,7 +111,7 @@ export async function GET(request) {
   if (userId) {
     const [resRes, pkgRes, memRes] = await Promise.all([
       supabase.from('reservations').select(RES_COLS).eq('provider_id', provider.id).eq('user_id', userId).order('reserved_date', { ascending: false }).limit(200),
-      supabase.from('customer_packages').select('id, package_name, package_type, total_sessions, purchased_at, expires_at, subscription_status, next_grant_at').eq('provider_id', provider.id).eq('user_id', userId).order('purchased_at', { ascending: false }),
+      supabase.from('customer_packages').select('id, package_id, ticket_id, package_name, package_type, total_sessions, purchased_at, expires_at, subscription_status, next_grant_at').eq('provider_id', provider.id).eq('user_id', userId).order('purchased_at', { ascending: false }),
       supabase.from('provider_memberships').select('id, status, created_by_store, plan_id, payment_status, enrollment_date, approved_at, created_at, paused_at, pause_until, cancel_at, cancelled_at, stripe_payment_method_id').eq('provider_id', provider.id).eq('user_id', userId).or('status.neq.draft,created_by_store.eq.true'), // お客様が途中でやめた下書きは除く。店頭で始めたカード登録待ちは含める
     ]);
     reservations = resRes.data || [];
@@ -174,7 +174,7 @@ export async function GET(request) {
     // 紐付け済みの非会員顧客は、回数券も会員側アカウントに付いているので一緒に見せる
     if (manual.linked_user_id) {
       const { data: pkgs } = await supabase.from('customer_packages')
-        .select('id, package_name, package_type, total_sessions, purchased_at, expires_at, subscription_status, next_grant_at')
+        .select('id, package_id, ticket_id, package_name, package_type, total_sessions, purchased_at, expires_at, subscription_status, next_grant_at')
         .eq('provider_id', provider.id).eq('user_id', manual.linked_user_id).order('purchased_at', { ascending: false });
       if (pkgs?.length) {
         const { data: usages } = await supabase.from('package_usages').select('id, customer_package_id, used_at, undone_at').in('customer_package_id', pkgs.map(x => x.id));
@@ -239,8 +239,18 @@ export async function GET(request) {
       : null,
   }));
 
+  // 要確認・推測バナーで「お店が設定した回数券」から選べるよう、定義一覧も返す
+  let packageDefinitions = [];
+  if (packageReview) {
+    const { data: defs } = await supabase.from('service_packages')
+      .select('id, name, total_sessions, package_type, ticket_id, validity_days, expires_on, price, active')
+      .eq('provider_id', provider.id).order('created_at', { ascending: false });
+    packageDefinitions = (defs || []).filter(x => x.active !== false);
+  }
+
   return Response.json({
     package_review: packageReview,
+    package_definitions: packageDefinitions,
     memberships,
     pending_memberships: pendingMemberships,
     account_has_email: accountHasEmail,

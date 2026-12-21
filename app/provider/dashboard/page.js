@@ -10344,9 +10344,15 @@ export default function ProviderDashboardPage() {
             || pkgs.find(p => p.package_type !== 'unlimited' && !p.expired) || null)
           : null;
         const reviewRemaining = reviewPkg && reviewPkg.remaining_sessions != null ? Math.max(0, reviewPkg.remaining_sessions) : '';
+        // 回数券の種類は、お店が設定した定義から選ぶ（勝手な名前の回数券を作らない）。
+        // 定義にない種類だけ、名前を明示的に入力して作成・変更する。
+        const reviewDefs = (d.package_definitions || []).filter(x => ['fixed_count', 'combo'].includes(x.package_type || 'fixed_count'));
+        const reviewDefId = reviewPkg && reviewDefs.some(x => x.id === reviewPkg.package_id) ? reviewPkg.package_id : '';
+        const reviewCustom = !!reviewPkg && !reviewDefId;
+        const reviewBanner = d.package_review ? `<div style="font-size:12.5px;line-height:1.6;background:${d.package_review.kind === 'unknown' ? '#fef2f2' : '#fffbeb'};border:1px solid ${d.package_review.kind === 'unknown' ? '#fecaca' : '#fde68a'};border-radius:10px;padding:10px 12px;margin-bottom:10px;"><b>${d.package_review.kind === 'unknown' ? '回数券 要確認' : '回数券 推測入力'}</b><br>${d.package_review.kind === 'unknown' ? '代行時に回数券の内容が確定できなかったお客様です。' : 'この回数券は代行時に推測で入力されています。'}${d.package_review.note ? `<br>${caEsc(d.package_review.note)}` : ''}${d.package_review.source_url ? `<br><a href="${caEsc(d.package_review.source_url)}" target="_blank" rel="noopener noreferrer">根拠の資料を開く</a>` : ''}<br>${reviewPkg ? '回数券の種類と残り回数が合っていればそのまま、違う場合は直してから確定してください。' : 'お店で設定した回数券の種類を選び、確認できた残り回数を入れてください。'}${reviewDefs.length ? '' : '<br>このお店には回数券の設定がまだありません。「チケット・回数券」タブで設定するか、下に回数券の名前を入力して作成してください。'}<br><span style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap;">${reviewDefs.length ? `<select data-ca-review-def style="padding:4px 8px;max-width:100%;"><option value="">回数券の種類を選んでください</option>${reviewDefs.map(x => `<option value="${x.id}"${x.id === reviewDefId ? ' selected' : ''}>${caEsc(x.name)}${x.total_sessions ? `（全${x.total_sessions}回）` : ''}</option>`).join('')}<option value="__custom__"${reviewCustom ? ' selected' : ''}>一覧にない回数券（名前を入力）</option></select>` : ''}<input type="text" maxlength="60" placeholder="回数券の名前（例：60分30回券）" value="${reviewCustom ? caEsc(reviewPkg.package_name || '') : ''}" data-ca-review-name style="width:220px;max-width:100%;padding:4px 8px;display:${reviewDefs.length && !reviewCustom ? 'none' : ''};">残り<input type="number" min="0" max="999" step="1" value="${reviewRemaining}" data-ca-review-remaining style="width:80px;padding:4px 8px;">回<button type="button" class="fx-pill-gold" data-ca-review-confirm>${reviewPkg ? 'この内容で確定' : '選んだ回数券で確定'}</button></span></div>` : '';
         custActivityEl.innerHTML = `
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">${card}</div>
-          ${d.package_review ? `<div style="font-size:12.5px;line-height:1.6;background:${d.package_review.kind === 'unknown' ? '#fef2f2' : '#fffbeb'};border:1px solid ${d.package_review.kind === 'unknown' ? '#fecaca' : '#fde68a'};border-radius:10px;padding:10px 12px;margin-bottom:10px;"><b>${d.package_review.kind === 'unknown' ? '回数券 要確認' : '回数券 推測入力'}</b><br>${d.package_review.kind === 'unknown' ? '代行時に回数券の内容が確定できなかったお客様です。' : 'この回数券は代行時に推測で入力されています。'}${d.package_review.note ? `<br>${caEsc(d.package_review.note)}` : ''}${d.package_review.source_url ? `<br><a href="${caEsc(d.package_review.source_url)}" target="_blank" rel="noopener noreferrer">根拠の資料を開く</a>` : ''}<br>${reviewPkg ? '残り回数が合っていればそのまま、違う場合は直してから確定してください。' : '確認できた残り回数を入れてください。その回数分の回数券を作成して確定します。'}<br><span style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap;">残り<input type="number" min="0" max="999" step="1" value="${reviewRemaining}" data-ca-review-remaining style="width:80px;padding:4px 8px;">回<button type="button" class="fx-pill-gold" data-ca-review-confirm>${reviewPkg ? 'この残り回数で確定' : '残り回数を入れて確定'}</button></span></div>` : ''}
+          ${reviewBanner}
           ${caPendingBlock(d)}${(d.memberships || []).map(caMembershipBlock).join('')}${caEnrollBlock(d)}
           <details style="margin-top:4px;" ${pkgs.some(p => !p.expired && !p.used_up) || d.package_review ? 'open' : ''}>
             <summary style="cursor:pointer;font-size:13px;font-weight:700;">チケット・回数券（${pkgs.length}件）</summary>
@@ -10362,13 +10368,24 @@ export default function ProviderDashboardPage() {
           ${caResBlock('グループレッスン', d.lessons || {}, 'グループレッスンの予約はまだありません。')}
           ${isManual && d.matched_by ? `<p class="muted" style="font-size:11px;margin:6px 0 0;">Fineme未登録のお客様の予約は、${caEsc(d.matched_by)}を表示しています。</p>` : ''}
         `;
+        const reviewDefEl = custActivityEl.querySelector('[data-ca-review-def]');
+        const reviewNameEl = custActivityEl.querySelector('[data-ca-review-name]');
+        reviewDefEl?.addEventListener('change', () => {
+          if (reviewNameEl) reviewNameEl.style.display = reviewDefEl.value === '__custom__' ? '' : 'none';
+        });
         custActivityEl.querySelector('[data-ca-review-confirm]')?.addEventListener('click', async e => {
           const remEl = custActivityEl.querySelector('[data-ca-review-remaining]');
           const remaining = remEl && remEl.value !== '' ? Number(remEl.value) : NaN;
           if (!Number.isInteger(remaining) || remaining < 0 || remaining > 999) { showToast('残り回数を0〜999の整数で入れてください'); return; }
-          if (!confirm(`残り${remaining}回で確定しますか？（推測・要確認のバッジが消えます）`)) return;
+          const defVal = reviewDefEl ? reviewDefEl.value : '__custom__';
+          const defName = defVal && defVal !== '__custom__' ? (reviewDefs.find(x => x.id === defVal)?.name || '') : '';
+          const customName = defVal === '__custom__' ? (reviewNameEl?.value || '').trim() : '';
+          if (!defVal) { showToast('回数券の種類を選んでください'); return; }
+          if (defVal === '__custom__' && !customName) { showToast('回数券の名前を入力してください'); return; }
+          if (!confirm(`「${defName || customName}」残り${remaining}回で確定しますか？（推測・要確認のバッジが消えます）`)) return;
           e.target.disabled = true;
           const body = { action: 'confirm_with_remaining', remaining_sessions: remaining, customer_package_id: reviewPkg?.id || null,
+            ...(defVal !== '__custom__' ? { service_package_id: defVal } : { package_name: customName }),
             ...(currentCustType === 'manual' ? { manual_id: currentCustUid } : { user_id: currentCustUid }) };
           const r = await fetch('/api/provider/package-review', { method: 'POST', headers: caHeaders(), body: JSON.stringify(body) });
           if (!r.ok) { const dd = await r.json().catch(() => ({})); showToast('エラー: ' + (dd.error || r.status)); e.target.disabled = false; return; }
