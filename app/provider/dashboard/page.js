@@ -10340,11 +10340,11 @@ export default function ProviderDashboardPage() {
         const pkgs = d.packages || [];
         custActivityEl.innerHTML = `
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">${card}</div>
+          ${d.package_review ? `<div style="font-size:12.5px;line-height:1.6;background:${d.package_review.kind === 'unknown' ? '#fef2f2' : '#fffbeb'};border:1px solid ${d.package_review.kind === 'unknown' ? '#fecaca' : '#fde68a'};border-radius:10px;padding:10px 12px;margin-bottom:10px;"><b>${d.package_review.kind === 'unknown' ? '回数券 要確認' : '回数券 推測入力'}</b><br>${d.package_review.kind === 'unknown' ? '代行時に回数券の内容が確定できなかったお客様です。' : 'この回数券は代行時に推測で入力されています。'}${d.package_review.note ? `<br>${caEsc(d.package_review.note)}` : ''}${d.package_review.source_url ? `<br><a href="${caEsc(d.package_review.source_url)}" target="_blank" rel="noopener noreferrer">根拠の資料を開く</a>` : ''}<br>内容が合っていれば「確定」を、違う場合は下の回数券の「編集」で残り回数を直してください。<br><button type="button" class="fx-pill-gold" data-ca-review-confirm style="margin-top:6px;">確定</button></div>` : ''}
           ${caPendingBlock(d)}${(d.memberships || []).map(caMembershipBlock).join('')}${caEnrollBlock(d)}
-          <details style="margin-top:4px;" ${pkgs.some(p => !p.expired && !p.used_up) ? 'open' : ''}>
+          <details style="margin-top:4px;" ${pkgs.some(p => !p.expired && !p.used_up) || d.package_review ? 'open' : ''}>
             <summary style="cursor:pointer;font-size:13px;font-weight:700;">チケット・回数券（${pkgs.length}件）</summary>
             <div style="margin-top:8px;">
-              ${d.package_review && d.package_review.kind === 'unknown' ? `<div style="font-size:12px;line-height:1.6;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;margin-bottom:8px;"><b>回数券 要確認</b><br>代行時に回数券の内容が確定できなかったお客様です。${d.package_review.note ? `<br>${caEsc(d.package_review.note)}` : ''}${d.package_review.source_url ? `<br><a href="${caEsc(d.package_review.source_url)}" target="_blank" rel="noopener noreferrer">根拠の資料を開く</a>` : ''}<br>正しい回数券を付けたら「確定」でこの表示を消せます。<br><button type="button" class="fx-pill-gold" data-ca-review-confirm style="margin-top:6px;">確定</button></div>` : ''}
               ${pkgs.length ? pkgs.map(caPackageRow).join('') : '<p class="muted" style="font-size:12px;margin:4px 0;">チケット・回数券はまだありません。</p>'}
               <div data-ca-grant class="ca-sub"></div>
               ${isManual ? `<div class="sm-inline" data-ca-tomember style="margin-top:6px"><input type="email" placeholder="メールアドレス（任意）" data-ca-tm-email style="flex:1 1 200px"><button type="button" class="btn btn-ghost" data-ca-tm-go>アカウントを用意する（月額プランの入会リンクや、ご本人のログイン予約に使う）</button></div>` : ''}
@@ -20719,6 +20719,8 @@ export default function ProviderDashboardPage() {
                 <option value="name">名前順</option>
               </select>
               <input id="karte-search" type="text" placeholder="名前・会員番号・電話番号で検索" style={{ flex: '1 1 200px', maxWidth: '260px', padding: '8px 12px', border: '1.5px solid rgba(26,20,16,0.15)', borderRadius: '8px' }} />
+              <label className="muted" style={{ fontSize: '13px' }}>回数券の確認：</label>
+              <select id="cf-review"><option value="">すべて</option><option value="any">推測・要確認あり</option><option value="estimated">推測入力あり</option><option value="unknown">回数券 要確認</option></select>
               <button type="button" className="btn btn-ghost" id="cf-toggle" style={{ fontSize: '12.5px', padding: '7px 12px' }}>絞り込み</button>
               <button type="button" className="btn btn-ghost" id="lbl-manage-toggle" style={{ fontSize: '12.5px', padding: '7px 12px' }}>タイプ・タグ</button>
             </div>
@@ -20737,7 +20739,6 @@ export default function ProviderDashboardPage() {
               <label>次回予約<select id="cf-next"><option value="">すべて</option><option value="yes">あり</option><option value="no">なし</option></select></label>
               <label>担当スタッフ<select id="cf-staff"><option value="">すべて</option><option value="none">担当なし</option></select></label>
               <label>チケット<select id="cf-pkg"><option value="">すべて</option><option value="yes">使えるチケットあり</option><option value="low">残り1枚以下</option><option value="no">なし</option></select></label>
-              <label>回数券の確認<select id="cf-review"><option value="">すべて</option><option value="any">推測・要確認あり</option><option value="estimated">推測入力あり</option><option value="unknown">回数券 要確認</option></select></label>
               <label>会員プラン（月額）<select id="cf-mem"><option value="">すべて</option><option value="yes">入会中</option><option value="no">なし</option></select></label>
               <label>誕生月<select id="cf-bday"><option value="">すべて</option><option value="this">今月</option><option value="next">来月</option></select></label>
               <label>性別<select id="cf-gender"><option value="">すべて</option><option value="female">女性</option><option value="male">男性</option><option value="other">その他</option><option value="unknown">未登録</option></select></label>
