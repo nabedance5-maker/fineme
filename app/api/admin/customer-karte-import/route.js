@@ -12,6 +12,11 @@
 // POST {action:'mark_unknown', provider_id, manual_customer_id, note, source_url}
 //   → 回数券が不明な顧客に「回数券 要確認」バッジを付ける。
 // POST {action:'clear_review', provider_id, manual_customer_id} → バッジを消す（確定）。
+// POST {action:'normalize_packages', provider_id, tickets, definitions, assignments, dry_run}
+//   → チケット→回数券定義の順に作り、既存顧客の回数券の参照先だけ付け替える
+//     （2026-12-22、代行投入で自動生成された定義の是正）。顧客側の総数・使用・
+//     残り・購入日・推測/要確認バッジは変えない。付け替え前のIDを返し、
+//     参照されなくなった旧定義・旧チケットは無効化する。
 // POST {action:'append_entries', provider_id, manual_customer_id, fields, entries, dry_run}
 //   → 投入済み顧客へカルテ記録だけ追記（2026-12-22、読み落とし補完）。
 //     顧客・回数券・バッジには触れない。日付・メモ・メニュー・測定値が
@@ -267,10 +272,186 @@ async function appendEntriesToExisting(body) {
   }
 }
 
+// 代行投入で付与のたびに自動生成された回数券定義を、推測できるチケットと
+// 回数券定義へ付け替える是正。まずチケット、次に回数券定義を作り、最後に
+// 既存顧客の customer_packages の参照先（package_id / ticket_id / package_name）
+// だけを更新する。総数・使用記録・購入日・バッジには触れない。
+async function normalizePackages(body) {
+  const { provider_id, dry_run, tickets, definitions, assignments } = body;
+  if (!provider_id || !Array.isArray(tickets) || !tickets.length
+      || !Array.isArray(definitions) || !definitions.length
+      || !Array.isArray(assignments) || !assignments.length || assignments.length > 200) {
+    return Response.json({ error: 'provider_id / tickets / definitions / assignments は必須です' }, { status: 400 });
+  }
+  const ticketKeys = new Set(tickets.map(t => t.key));
+  const defKeys = new Set(definitions.map(d => d.key));
+  if (tickets.some(t => !t.key || !t.name?.trim())
+      || definitions.some(d => !d.key || !d.name?.trim() || !ticketKeys.has(d.ticket_key)
+          || !Number.isInteger(d.total_sessions) || d.total_sessions <= 0
+          || (d.price != null && !Number.isFinite(d.price)))
+      || assignments.some(a => !a.manual_customer_id || !defKeys.has(a.definition_key))
+      || new Set(assignments.map(a => a.manual_customer_id)).size !== assignments.length) {
+    return Response.json({ error: 'tickets / definitions / assignments の形式が不正です' }, { status: 400 });
+  }
+  const { data: provider } = await supabase.from('providers').select('id, slug').eq('id', provider_id).maybeSingle();
+  if (!provider) return Response.json({ error: '店舗が見つかりません' }, { status: 404 });
+
+  const [{ data: existingTickets }, { data: existingDefs }, { data: manualCustomers }] = await Promise.all([
+    supabase.from('provider_tickets').select('id, name, description, active, sort_order')
+      .eq('provider_id', provider_id).order('sort_order').order('created_at'),
+    supabase.from('service_packages')
+      .select('id, name, total_sessions, price, ticket_id, package_type, active')
+      .eq('provider_id', provider_id).order('created_at'),
+    supabase.from('provider_manual_customers').select('id, linked_user_id')
+      .eq('provider_id', provider_id).in('id', assignments.map(a => a.manual_customer_id)),
+  ]);
+  const mcById = Object.fromEntries((manualCustomers || []).map(m => [m.id, m]));
+  if (Object.keys(mcById).length !== assignments.length
+      || assignments.some(a => !mcById[a.manual_customer_id]?.linked_user_id)) {
+    return Response.json({ error: '対象顧客が見つからない、または紐付けがありません' }, { status: 404 });
+  }
+  const userIds = assignments.map(a => mcById[a.manual_customer_id].linked_user_id);
+  const { data: cps, error: cpErr } = await supabase.from('customer_packages')
+    .select('id, user_id, package_id, ticket_id, package_name, total_sessions, purchased_at, expires_at')
+    .eq('provider_id', provider_id).in('user_id', userIds);
+  if (cpErr) return Response.json({ error: `customer_packages: ${cpErr.message}` }, { status: 500 });
+  const cpByUser = {};
+  for (const cp of cps || []) (cpByUser[cp.user_id] ||= []).push(cp);
+  if (assignments.some(a => (cpByUser[mcById[a.manual_customer_id].linked_user_id] || []).length !== 1)) {
+    return Response.json({ error: '対象顧客の回数券が1件ではありません' }, { status: 409 });
+  }
+  const { data: usages } = await supabase.from('package_usages')
+    .select('customer_package_id').in('customer_package_id', (cps || []).map(c => c.id)).is('undone_at', null);
+  const usedByCp = {};
+  for (const u of usages || []) usedByCp[u.customer_package_id] = (usedByCp[u.customer_package_id] || 0) + 1;
+  const reviewItems = await loadPackageReviews(supabase, provider_id);
+  const before = assignments.map(a => {
+    const mc = mcById[a.manual_customer_id];
+    const cp = cpByUser[mc.linked_user_id][0];
+    return { manual_customer_id: a.manual_customer_id, definition_key: a.definition_key,
+      customer_package_id: cp.id, service_package_id: cp.package_id, ticket_id: cp.ticket_id,
+      package_name: cp.package_name, total_sessions: cp.total_sessions,
+      used: usedByCp[cp.id] || 0, remaining: cp.total_sessions - (usedByCp[cp.id] || 0),
+      purchased_at: cp.purchased_at, expires_at: cp.expires_at,
+      review_kind: reviewOf(reviewItems, { manual_id: a.manual_customer_id, user_id: mc.linked_user_id })?.kind || null };
+  });
+  const summary = { provider_slug: provider.slug,
+    existing_tickets: existingTickets || [], existing_definitions: existingDefs || [],
+    planned_tickets: tickets, planned_definitions: definitions, before };
+  if (dry_run) return Response.json({ dry_run: true, ...summary });
+
+  // 1) チケット（同名があれば再利用して有効化）
+  const ticketByKey = {};
+  let sortOrder = Math.max(0, ...(existingTickets || []).map(t => t.sort_order || 0));
+  for (const t of tickets) {
+    const hit = (existingTickets || []).find(x => x.name === t.name.trim());
+    if (hit) {
+      const { data, error } = await supabase.from('provider_tickets')
+        .update({ description: t.description || hit.description || null, active: true })
+        .eq('id', hit.id).eq('provider_id', provider_id).select('id, name').single();
+      if (error) return Response.json({ error: `provider_tickets: ${error.message}`, before }, { status: 500 });
+      ticketByKey[t.key] = data;
+    } else {
+      const { data, error } = await supabase.from('provider_tickets')
+        .insert({ provider_id, name: t.name.trim(), description: t.description || null,
+          sort_order: ++sortOrder }).select('id, name').single();
+      if (error) return Response.json({ error: `provider_tickets: ${error.message}`, before }, { status: 500 });
+      ticketByKey[t.key] = data;
+    }
+  }
+  // 2) 回数券定義（同名・同回数・同チケットがあれば再利用して有効化）
+  const defByKey = {};
+  for (const d of definitions) {
+    const ticketId = ticketByKey[d.ticket_key].id;
+    const hit = (existingDefs || []).find(x => x.name === d.name.trim()
+      && x.total_sessions === d.total_sessions && x.ticket_id === ticketId);
+    if (hit) {
+      const { data, error } = await supabase.from('service_packages')
+        .update({ price: d.price ?? null, active: true, package_type: 'fixed_count' })
+        .eq('id', hit.id).eq('provider_id', provider_id)
+        .select('id, name, total_sessions, price, ticket_id').single();
+      if (error) return Response.json({ error: `service_packages: ${error.message}`, before }, { status: 500 });
+      defByKey[d.key] = data;
+    } else {
+      const { data, error } = await supabase.from('service_packages').insert({
+        provider_id, name: d.name.trim(), total_sessions: d.total_sessions,
+        price: d.price ?? null, validity_days: null, expires_on: null,
+        package_type: 'fixed_count', ticket_id: ticketId,
+      }).select('id, name, total_sessions, price, ticket_id').single();
+      if (error) return Response.json({ error: `service_packages: ${error.message}`, before }, { status: 500 });
+      defByKey[d.key] = data;
+    }
+  }
+  // 3) 既存顧客の参照先だけ付け替え、1人ごとに不変項目を照合
+  const after = [];
+  for (const b of before) {
+    const def = defByKey[b.definition_key];
+    const { data, error } = await supabase.from('customer_packages')
+      .update({ package_id: def.id, ticket_id: def.ticket_id, package_name: def.name })
+      .eq('id', b.customer_package_id).eq('provider_id', provider_id)
+      .select('id, package_id, ticket_id, package_name, total_sessions, purchased_at, expires_at').single();
+    if (error) return Response.json({ error: `customer_packages: ${error.message}`, before, after }, { status: 500 });
+    const { count: used } = await supabase.from('package_usages')
+      .select('id', { count: 'exact', head: true })
+      .eq('customer_package_id', b.customer_package_id).is('undone_at', null);
+    const mc = mcById[b.manual_customer_id];
+    const reviewKind = reviewOf(await loadPackageReviews(supabase, provider_id),
+      { manual_id: b.manual_customer_id, user_id: mc.linked_user_id })?.kind || null;
+    const ok = data.total_sessions === b.total_sessions && used === b.used
+      && data.purchased_at === b.purchased_at && data.expires_at === b.expires_at
+      && reviewKind === b.review_kind && data.package_id === def.id && data.ticket_id === def.ticket_id;
+    after.push({ ...b, service_package_id_after: data.package_id, ticket_id_after: data.ticket_id,
+      package_name_after: data.package_name, verified: ok });
+    if (!ok) return Response.json({ error: '付け替え後の照合が一致しません', before, after }, { status: 500 });
+  }
+  // 4) 参照されなくなった旧定義・旧チケットを無効化（メニュー等で使われているチケットは残す）
+  const [{ data: allCps }, { data: svcs }, { data: classes }, { data: plans }] = await Promise.all([
+    supabase.from('customer_packages').select('package_id, ticket_id').eq('provider_id', provider_id),
+    supabase.from('provider_services').select('ticket_ids').eq('provider_id', provider_id),
+    supabase.from('provider_classes').select('ticket_ids').eq('provider_id', provider_id),
+    supabase.from('provider_membership_plans').select('ticket_grants').eq('provider_id', provider_id),
+  ]);
+  const usedDefIds = new Set((allCps || []).map(c => c.package_id).filter(Boolean));
+  const newDefIds = new Set(Object.values(defByKey).map(d => d.id));
+  const { data: defsNow } = await supabase.from('service_packages')
+    .select('id, name, ticket_id, active').eq('provider_id', provider_id);
+  const deactivatedDefs = [];
+  for (const d of defsNow || []) {
+    if (newDefIds.has(d.id) || usedDefIds.has(d.id) || d.active === false) continue;
+    const { error } = await supabase.from('service_packages')
+      .update({ active: false }).eq('id', d.id).eq('provider_id', provider_id);
+    if (!error) deactivatedDefs.push({ id: d.id, name: d.name });
+  }
+  const menuTicketIds = new Set([
+    ...(svcs || []).flatMap(x => x.ticket_ids || []),
+    ...(classes || []).flatMap(x => x.ticket_ids || []),
+    ...(plans || []).flatMap(x => (x.ticket_grants || []).map(g => g.ticket_id)),
+  ]);
+  const liveTicketIds = new Set([
+    ...(allCps || []).map(c => c.ticket_id).filter(Boolean),
+    ...(defsNow || []).filter(d => newDefIds.has(d.id) || usedDefIds.has(d.id)).map(d => d.ticket_id).filter(Boolean),
+    ...menuTicketIds,
+  ]);
+  const { data: ticketsNow } = await supabase.from('provider_tickets')
+    .select('id, name, active').eq('provider_id', provider_id);
+  const deactivatedTickets = [];
+  for (const t of ticketsNow || []) {
+    if (liveTicketIds.has(t.id) || t.active === false) continue;
+    const { error } = await supabase.from('provider_tickets')
+      .update({ active: false }).eq('id', t.id).eq('provider_id', provider_id);
+    if (!error) deactivatedTickets.push({ id: t.id, name: t.name });
+  }
+  return Response.json({ ok: true, provider_slug: provider.slug,
+    tickets: ticketByKey, definitions: defByKey, before, after,
+    deactivated_definitions: deactivatedDefs, deactivated_tickets: deactivatedTickets });
+}
+
+
 export async function POST(request) {
   if (!checkAdmin(request)) return Response.json({ error: 'Unauthorized' }, { status: 401 });
   const body = await request.json().catch(() => ({}));
   if (body.action === 'grant_package') return grantPackageToExisting(body);
+  if (body.action === 'normalize_packages') return normalizePackages(body);
   if (body.action === 'append_entries') return appendEntriesToExisting(body);
   if (body.action === 'mark_unknown' || body.action === 'clear_review') return reviewAction(body);
   const { provider_id, dry_run, customer, fields, entries, package: pkg } = body;
@@ -383,7 +564,7 @@ export async function GET(request) {
   let packages = [];
   if (mc.linked_user_id) {
     const { data: cps } = await supabase.from('customer_packages')
-      .select('id, package_name, total_sessions, purchased_at, expires_at')
+      .select('id, package_id, ticket_id, package_name, total_sessions, purchased_at, expires_at')
       .eq('provider_id', provider_id).eq('user_id', mc.linked_user_id);
     for (const cp of cps || []) {
       const { data: usages } = await supabase.from('package_usages')
