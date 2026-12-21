@@ -12,6 +12,10 @@
 // POST {action:'mark_unknown', provider_id, manual_customer_id, note, source_url}
 //   → 回数券が不明な顧客に「回数券 要確認」バッジを付ける。
 // POST {action:'clear_review', provider_id, manual_customer_id} → バッジを消す（確定）。
+// POST {action:'append_entries', provider_id, manual_customer_id, fields, entries, dry_run}
+//   → 投入済み顧客へカルテ記録だけ追記（2026-12-22、読み落とし補完）。
+//     顧客・回数券・バッジには触れない。日付・メモ・メニュー・測定値が
+//     完全一致する既存記録は二重追記せず skipped として数える。
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 import { getSupabase } from '@/lib/supabase';
@@ -162,10 +166,112 @@ async function reviewAction(body) {
   return Response.json({ ok: true, manual_customer_id, cleared: prev });
 }
 
+// 投入済み顧客へのカルテ記録の追記（読み落とし補完）。削除・再投入はしない。
+// 完全一致（日付・メモ・メニュー・測定値）の既存記録は skipped にして再実行でも増えない。
+async function appendEntriesToExisting(body) {
+  const { provider_id, manual_customer_id, dry_run, fields, entries } = body;
+  if (!provider_id || !manual_customer_id || !Array.isArray(entries) || entries.length === 0 || entries.length > 200) {
+    return Response.json({ error: 'provider_id / manual_customer_id / entries（1〜200件）は必須です' }, { status: 400 });
+  }
+  if (entries.some(e => !/^\d{4}-\d{2}-\d{2}$/.test(e?.date || '')
+      || (e.note != null && typeof e.note !== 'string')
+      || (e.menu_name != null && typeof e.menu_name !== 'string')
+      || (e.measures != null && (typeof e.measures !== 'object' || Array.isArray(e.measures)
+          || Object.values(e.measures).some(v => v != null && !Number.isFinite(v)))))) {
+    return Response.json({ error: 'entries の形式が不正です' }, { status: 400 });
+  }
+  const { data: provider } = await supabase.from('providers').select('id, slug').eq('id', provider_id).maybeSingle();
+  if (!provider) return Response.json({ error: '店舗が見つかりません' }, { status: 404 });
+  const { data: mc } = await supabase.from('provider_manual_customers')
+    .select('id').eq('id', manual_customer_id).eq('provider_id', provider_id).maybeSingle();
+  if (!mc) return Response.json({ error: '顧客が見つかりません' }, { status: 404 });
+
+  const fieldLabels = [...new Set([...(fields || []).map(f => f.label),
+    ...entries.flatMap(e => Object.keys(e.measures || {}))].filter(Boolean))];
+  const { data: existingFields } = await supabase.from('provider_karte_fields')
+    .select('id, label, sort_order').eq('provider_id', provider_id);
+  const fieldIdByLabel = {};
+  for (const label of fieldLabels) {
+    const hit = (existingFields || []).find(f => f.label === label);
+    if (hit) fieldIdByLabel[label] = hit.id;
+  }
+  const missingLabels = fieldLabels.filter(l => !fieldIdByLabel[l]);
+  if (missingLabels.length && dry_run) {
+    return Response.json({ error: `カルテ項目が存在しません: ${missingLabels.join(', ')}` }, { status: 400 });
+  }
+
+  const { data: existing, error: exErr } = await supabase.from('provider_karte_entries')
+    .select('id, custom_values, menu_name, note, created_at')
+    .eq('provider_id', provider_id).eq('manual_customer_id', manual_customer_id);
+  if (exErr) return Response.json({ error: `karte_entries: ${exErr.message}` }, { status: 500 });
+  const keyOf = (date, note, menu, values) => JSON.stringify([date, note || null, menu || null,
+    Object.fromEntries(Object.entries(values || {}).sort(([a], [b]) => a < b ? -1 : 1))]);
+  const existingKeys = new Set((existing || []).map(e =>
+    keyOf(String(e.created_at).slice(0, 10), e.note, e.menu_name, e.custom_values)));
+  const toInsert = [];
+  let skipped = 0;
+  for (const e of entries) {
+    const values = Object.fromEntries(fieldLabels
+      .filter(l => e.measures?.[l] != null && fieldIdByLabel[l])
+      .map(l => [fieldIdByLabel[l], e.measures[l]]));
+    const key = keyOf(e.date, e.note, e.menu_name, values);
+    if (existingKeys.has(key)) { skipped++; continue; }
+    existingKeys.add(key);
+    toInsert.push({ provider_id, manual_customer_id, note: e.note || null,
+      menu_name: e.menu_name || null, custom_values: values, created_at: jstNoon(e.date) });
+  }
+  const summary = { provider_slug: provider.slug, manual_customer_id,
+    existing_entries: existing?.length || 0, requested: entries.length,
+    would_insert: toInsert.length, skipped_duplicates: skipped,
+    date_from: entries.map(e => e.date).sort()[0],
+    date_to: entries.map(e => e.date).sort().at(-1) };
+  if (dry_run) return Response.json({ dry_run: true, ...summary });
+
+  const insertedIds = [];
+  try {
+    let sortOrder = Math.max(0, ...(existingFields || []).map(f => f.sort_order || 0));
+    for (const label of missingLabels) {
+      const { data, error } = await supabase.from('provider_karte_fields')
+        .insert({ provider_id, label, field_type: 'number', sort_order: ++sortOrder }).select('id').single();
+      if (error) throw new Error(`karte_fields: ${error.message}`);
+      fieldIdByLabel[label] = data.id;
+    }
+    // 項目を新規作成した場合は測定値を付け直す（通常は既存項目のみ）
+    if (missingLabels.length) {
+      let n = 0;
+      for (const e of entries) {
+        const values = Object.fromEntries(fieldLabels
+          .filter(l => e.measures?.[l] != null).map(l => [fieldIdByLabel[l], e.measures[l]]));
+        if (n < toInsert.length && toInsert[n].created_at === jstNoon(e.date)
+            && toInsert[n].note === (e.note || null) && toInsert[n].menu_name === (e.menu_name || null)) {
+          toInsert[n].custom_values = values; n++;
+        }
+      }
+    }
+    for (let i = 0; i < toInsert.length; i += 100) {
+      const { data, error } = await supabase.from('provider_karte_entries')
+        .insert(toInsert.slice(i, i + 100)).select('id');
+      if (error) throw new Error(`karte_entries: ${error.message}`);
+      insertedIds.push(...(data || []).map(r => r.id));
+    }
+    return Response.json({ ok: true, ...summary, inserted: insertedIds.length,
+      inserted_ids: insertedIds, entries_after: (existing?.length || 0) + insertedIds.length });
+  } catch (e) {
+    const rollbackErrors = [];
+    if (insertedIds.length) {
+      const { error } = await supabase.from('provider_karte_entries').delete().in('id', insertedIds);
+      if (error) rollbackErrors.push(`karte_entries: ${error.message}`);
+    }
+    return Response.json({ error: e.message, rolled_back: rollbackErrors.length === 0,
+      rollback_errors: rollbackErrors }, { status: 500 });
+  }
+}
+
 export async function POST(request) {
   if (!checkAdmin(request)) return Response.json({ error: 'Unauthorized' }, { status: 401 });
   const body = await request.json().catch(() => ({}));
   if (body.action === 'grant_package') return grantPackageToExisting(body);
+  if (body.action === 'append_entries') return appendEntriesToExisting(body);
   if (body.action === 'mark_unknown' || body.action === 'clear_review') return reviewAction(body);
   const { provider_id, dry_run, customer, fields, entries, package: pkg } = body;
   if (!provider_id || !customer?.name?.trim() || !Array.isArray(entries)) {
