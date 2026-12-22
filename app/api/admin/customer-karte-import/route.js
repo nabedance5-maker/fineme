@@ -417,7 +417,10 @@ async function normalizePackages(body) {
     .select('id, name, ticket_id, active').eq('provider_id', provider_id);
   const deactivatedDefs = [];
   for (const d of defsNow || []) {
-    if (newDefIds.has(d.id) || usedDefIds.has(d.id) || d.active === false) continue;
+    // 店が自分で作った定義は、今回使わなくても無効化しない。
+    // 代行投入で自動生成された「コース…」名の定義だけを整理対象にする。
+    if (newDefIds.has(d.id) || usedDefIds.has(d.id) || d.active === false
+        || !d.name.startsWith('コース')) continue;
     const { error } = await supabase.from('service_packages')
       .update({ active: false }).eq('id', d.id).eq('provider_id', provider_id);
     if (!error) deactivatedDefs.push({ id: d.id, name: d.name });
@@ -436,7 +439,7 @@ async function normalizePackages(body) {
     .select('id, name, active').eq('provider_id', provider_id);
   const deactivatedTickets = [];
   for (const t of ticketsNow || []) {
-    if (liveTicketIds.has(t.id) || t.active === false) continue;
+    if (liveTicketIds.has(t.id) || t.active === false || !t.name.startsWith('コース')) continue;
     const { error } = await supabase.from('provider_tickets')
       .update({ active: false }).eq('id', t.id).eq('provider_id', provider_id);
     if (!error) deactivatedTickets.push({ id: t.id, name: t.name });
