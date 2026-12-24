@@ -127,16 +127,23 @@ export async function POST(request) {
     .select('id, name').eq('provider_id', provider_id);
   const { data: curServices } = await supabase.from('provider_services')
     .select('id, name').eq('provider_id', provider_id);
-  const staffByName = new Map((curStaff || []).map(s => [s.name, s.id]));
-  const serviceByName = new Map((curServices || []).map(s => [s.name, s.id]));
+  // 空白の有無だけ違う同名（例:「木野樹也」と「木野 樹也」）を同一人物として扱い、二重登録を防ぐ
+  const norm = n => String(n || '').replace(/[\s　]+/g, '');
+  // 削除指定された重複行は同名判定の対象から外し、残す行へ更新が当たるようにする
+  const staffDeleteIds = new Set(Array.isArray(body.staff_delete_ids) ? body.staff_delete_ids : []);
+  const serviceDeleteIds = new Set(Array.isArray(body.services_delete_ids) ? body.services_delete_ids : []);
+  const staffByName = new Map((curStaff || []).filter(s => !staffDeleteIds.has(s.id)).map(s => [norm(s.name), s.id]));
+  const serviceByName = new Map((curServices || []).filter(s => !serviceDeleteIds.has(s.id)).map(s => [norm(s.name), s.id]));
 
   const summary = {
     provider_fields: Object.keys(providerUpdate),
     facility_photos_upload: facilityIn.length,
-    staff_create: staffIn.filter(s => !staffByName.has(s.name.trim())).map(s => s.name.trim()),
-    staff_update: staffIn.filter(s => staffByName.has(s.name.trim())).map(s => s.name.trim()),
-    services_create: servicesIn.filter(s => !serviceByName.has(s.name.trim())).map(s => s.name.trim()),
-    services_update: servicesIn.filter(s => serviceByName.has(s.name.trim())).map(s => s.name.trim()),
+    staff_create: staffIn.filter(s => !staffByName.has(norm(s.name))).map(s => s.name.trim()),
+    staff_update: staffIn.filter(s => staffByName.has(norm(s.name))).map(s => s.name.trim()),
+    services_create: servicesIn.filter(s => !serviceByName.has(norm(s.name))).map(s => s.name.trim()),
+    services_update: servicesIn.filter(s => serviceByName.has(norm(s.name))).map(s => s.name.trim()),
+    staff_delete_ids: Array.isArray(body.staff_delete_ids) ? body.staff_delete_ids : [],
+    services_delete_ids: Array.isArray(body.services_delete_ids) ? body.services_delete_ids : [],
   };
   if (dry_run) return Response.json({ dry_run: true, provider: provider.name, summary });
 
@@ -174,7 +181,9 @@ export async function POST(request) {
       } else if (s.photo_url) {
         row.photo_url = s.photo_url;
       }
-      const existingId = staffByName.get(name);
+      const existingId = staffByName.get(norm(name));
+      // 指名料の明示指定が無い更新では、店が設定済みの指名料を上書きしない
+      if (existingId && s.booking_fee === undefined) delete row.booking_fee;
       const q = existingId
         ? supabase.from('provider_staff').update(row).eq('id', existingId).eq('provider_id', provider_id)
         : supabase.from('provider_staff').insert({ provider_id, ...row });
@@ -197,7 +206,7 @@ export async function POST(request) {
         is_featured: !!s.is_featured,
         is_trial: !!s.is_trial,
       };
-      const existingId = serviceByName.get(name);
+      const existingId = serviceByName.get(norm(name));
       const q = existingId
         ? supabase.from('provider_services').update(row).eq('id', existingId).eq('provider_id', provider_id)
         : supabase.from('provider_services').insert({ provider_id, ...row });
@@ -206,8 +215,23 @@ export async function POST(request) {
       serviceResult.push({ ...data, action: existingId ? 'updated' : 'created' });
     }
 
+    // 明示指定されたIDだけ削除する（重複登録の後始末用。店舗IDも一致する行のみ）
+    const deleted = { staff: [], services: [] };
+    for (const id of summary.staff_delete_ids) {
+      const { data, error } = await supabase.from('provider_staff')
+        .delete().eq('id', id).eq('provider_id', provider_id).select('id, name');
+      if (error) throw new Error(`provider_staff delete ${id}: ${error.message}`);
+      deleted.staff.push(...(data || []));
+    }
+    for (const id of summary.services_delete_ids) {
+      const { data, error } = await supabase.from('provider_services')
+        .delete().eq('id', id).eq('provider_id', provider_id).select('id, name');
+      if (error) throw new Error(`provider_services delete ${id}: ${error.message}`);
+      deleted.services.push(...(data || []));
+    }
+
     return Response.json({
-      ok: true, provider: provider.name, summary,
+      ok: true, provider: provider.name, summary, deleted,
       provider_updated_fields: Object.keys(providerUpdate),
       staff: staffResult, services: serviceResult,
     });
