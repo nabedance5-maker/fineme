@@ -6,6 +6,7 @@ import { bookingMessageTemplate, renderBookingMessage } from '@/lib/booking-mess
 import { findOrCreateUser, upsertProfile } from '@/lib/customer-accounts';
 import { memberGate } from '@/lib/store-member';
 import { nameKeys } from '@/lib/name-match';
+import { effectiveBookingFee } from '@/lib/booking-fee';
 import { sendLinePush } from '@/lib/line-push';
 import { notifyCustomerLine, attributeReferral } from '@/lib/reservation-notify';
 import { hasFeature } from '@/lib/feature-flags';
@@ -281,10 +282,15 @@ export async function POST(request) {
   }
 
   // 指名料のスナップショット（後から店舗が料金を変えても過去の予約には影響しない）
+  // 開始日指定があるスタッフは「来店日」が開始日以降の予約だけ指名料が付く（2026-12-25）。
+  // 開催回（slot_id）予約は来店日が枠の日付のため、枠確定後に下で再判定する。
   let designationFee = 0;
+  let feeStaffRow = null;
   if (staff_id) {
-    const { data: staffRow } = await supabase.from('provider_staff').select('booking_fee').eq('id', staff_id).eq('provider_id', provider_id).single();
-    designationFee = staffRow?.booking_fee || 0;
+    let r = await supabase.from('provider_staff').select('booking_fee, booking_fee_start_date').eq('id', staff_id).eq('provider_id', provider_id).maybeSingle();
+    if (r.error) r = await supabase.from('provider_staff').select('booking_fee').eq('id', staff_id).eq('provider_id', provider_id).maybeSingle(); // カラム未適用環境でも従来どおり
+    feeStaffRow = r.data || null;
+    designationFee = effectiveBookingFee(feeStaffRow, isInstant ? instantDate : preferred_date);
   }
 
   const insertPayload = {
@@ -383,6 +389,8 @@ export async function POST(request) {
     insertPayload.confirmed_time = slot.start_time;
     insertPayload.status = 'approved'; // 即時確定——hacomono/STORESと同じ「空き枠を選んだらその場で確定」
     if (!insertPayload.staff_id && slot.staff_id) insertPayload.staff_id = slot.staff_id; // 枠にスタッフが紐づいていれば継承
+    // 開催回の来店日（枠の日付）で指名料を再判定する（開始日前の来店なら0）
+    if (feeStaffRow) insertPayload.designation_fee = effectiveBookingFee(feeStaffRow, slot.date);
     if (!insertPayload.service_id && slot.service_id) insertPayload.service_id = slot.service_id; // 枠にメニューが紐づいていれば継承
   } else {
     if (isAsk) {

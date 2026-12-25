@@ -2,6 +2,7 @@
 // DELETE /api/provider/staff/[id] → スタッフ削除
 import { getSupabase } from '@/lib/supabase';
 import { withAudit } from '@/lib/activity-log';
+import { normalizeBookingFeeStartDate } from '@/lib/booking-fee';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 
@@ -34,14 +35,26 @@ async function __PATCH(request, { params }) {
   if (body.bookable !== undefined)         updates.bookable         = !!body.bookable;
   if (body.is_public !== undefined)        updates.is_public        = !!body.is_public;
   if (body.booking_fee !== undefined)      updates.booking_fee      = Math.max(0, Number(body.booking_fee) || 0);
+  if (body.booking_fee_start_date !== undefined) {
+    const v = normalizeBookingFeeStartDate(body.booking_fee_start_date);
+    if (v === undefined) return Response.json({ error: '指名料の開始日が不正です' }, { status: 400 });
+    updates.booking_fee_start_date = v; // nullで解除（常時有効に戻る）
+  }
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('provider_staff')
     .update(updates)
     .eq('id', id)
     .eq('provider_id', provider.id)
     .select()
     .single();
+  if (error && 'booking_fee_start_date' in updates) { // カラム未適用環境では開始日以外を保存する
+    const { booking_fee_start_date, ...rest } = updates;
+    if (Object.keys(rest).length) {
+      ({ data, error } = await supabase.from('provider_staff').update(rest)
+        .eq('id', id).eq('provider_id', provider.id).select().single());
+    }
+  }
 
   if (error || !data) return Response.json({ error: '該当スタッフが見つかりません' }, { status: 404 });
   return Response.json(data);

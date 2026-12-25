@@ -11,6 +11,7 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 import { getSupabase } from '@/lib/supabase';
+import { normalizeBookingFeeStartDate } from '@/lib/booking-fee';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 const ADMIN_KEY = process.env.ADMIN_API_KEY || '';
@@ -65,10 +66,14 @@ export async function GET(request) {
   if (error) return Response.json({ error: error.message }, { status: 500 });
   if (!provider) return Response.json({ error: '店舗が見つかりません' }, { status: 404 });
 
+  const staffCols = 'id, name, role, bio, photo_url, sort_order, bookable, booking_fee, is_public, is_featured';
+  let staffQ = await supabase.from('provider_staff')
+    .select(`${staffCols}, booking_fee_start_date`)
+    .eq('provider_id', provider_id).order('sort_order').order('created_at');
+  if (staffQ.error) staffQ = await supabase.from('provider_staff') // カラム未適用環境
+    .select(staffCols).eq('provider_id', provider_id).order('sort_order').order('created_at');
   const [{ data: staff }, { data: services }] = await Promise.all([
-    supabase.from('provider_staff')
-      .select('id, name, role, bio, photo_url, sort_order, bookable, booking_fee, is_public, is_featured')
-      .eq('provider_id', provider_id).order('sort_order').order('created_at'),
+    Promise.resolve(staffQ),
     supabase.from('provider_services')
       .select('id, name, description, price, duration, duration_minutes, category, sort_order, is_featured, is_trial')
       .eq('provider_id', provider_id).order('sort_order').order('created_at'),
@@ -116,6 +121,10 @@ export async function POST(request) {
   const facilityIn = Array.isArray(body.facility_photos) ? body.facility_photos : [];
   for (const s of staffIn) {
     if (!s?.name?.trim()) return Response.json({ error: 'staff.name は必須です' }, { status: 400 });
+    if (s.booking_fee_start_date !== undefined
+        && normalizeBookingFeeStartDate(s.booking_fee_start_date) === undefined) {
+      return Response.json({ error: `staff ${s.name}: booking_fee_start_date が不正です` }, { status: 400 });
+    }
   }
   for (const s of servicesIn) {
     if (!s?.name?.trim() || !Number.isFinite(Number(s.price)) || Number(s.price) < 0) {
@@ -180,6 +189,10 @@ export async function POST(request) {
         row.photo_url = await uploadPhoto(folder, `staff-${row.sort_order + 1}`, s.photo_base64, s.photo_ext);
       } else if (s.photo_url) {
         row.photo_url = s.photo_url;
+      }
+      // 指名料の開始日（明示指定がある時だけ書く。nullで解除）
+      if (s.booking_fee_start_date !== undefined) {
+        row.booking_fee_start_date = normalizeBookingFeeStartDate(s.booking_fee_start_date);
       }
       const existingId = staffByName.get(norm(name));
       // 指名料の明示指定が無い更新では、店が設定済みの指名料を上書きしない

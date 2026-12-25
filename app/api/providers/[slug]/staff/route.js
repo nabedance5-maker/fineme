@@ -17,14 +17,25 @@ export async function GET(request, { params }) {
 
   if (!provider) return Response.json([]);
 
-  const { data, error } = await supabase
+  const staffCols = 'id, name, role, bio, photo_url, experience_years, credentials, is_featured, sort_order, bookable, booking_fee';
+  let { data, error } = await supabase
     .from('provider_staff')
-    .select('id, name, role, bio, photo_url, experience_years, credentials, is_featured, sort_order, bookable, booking_fee')
+    .select(`${staffCols}, booking_fee_start_date`)
     .eq('provider_id', provider.id)
     .eq('is_public', true)
     .order('is_featured', { ascending: false })
     .order('sort_order', { ascending: true })
     .order('created_at', { ascending: true });
+  if (error) { // booking_fee_start_date 未適用環境では従来の列だけで読む
+    ({ data, error } = await supabase
+      .from('provider_staff')
+      .select(staffCols)
+      .eq('provider_id', provider.id)
+      .eq('is_public', true)
+      .order('is_featured', { ascending: false })
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true }));
+  }
 
   if (error) return Response.json([]);
   const staff = data || [];
