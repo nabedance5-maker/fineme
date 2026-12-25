@@ -1,5 +1,5 @@
 // POST /api/provider/export → CSV（でお要望 2026-10-19：hacomono差分 #11「検索エクスポート」相当）
-// type: customers / reservations / sales / memberships / checkins / packages。from・to（YYYY-MM-DD）で期間を絞れる（顧客・回数券は全件）。
+// type: customers / reservations / sales / memberships / checkins / packages / karte。from・to（YYYY-MM-DD）で期間を絞れる（顧客・回数券・カルテは全件）。
 // 個人情報を含むため POST にして、誰がいつ出力したかを操作ログに残す。
 export const dynamic = 'force-dynamic';
 import { getSupabase } from '@/lib/supabase';
@@ -7,6 +7,8 @@ import { withAudit } from '@/lib/activity-log';
 import { memberAuth } from '@/lib/provider-members';
 import { providerCustomerIds } from '@/lib/broadcast';
 import { loadPackageReviews, reviewOf } from '@/lib/package-review';
+import { kartePhotoPaths, kartePhotoId, KARTE_PHOTO_KEY } from '@/lib/karte-photos';
+import { CUSTOMER_RECORD_BUCKET } from '@/lib/customer-record-photos';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 const GENDER = { female: '女性', male: '男性', other: 'その他' };
@@ -15,6 +17,45 @@ const MSTATUS = { pending_approval: '承認待ち', active: '入会中', cancell
 const jst = ts => (ts ? new Date(new Date(ts).getTime() + 9 * 3600000).toISOString().replace('T', ' ').slice(0, 16) : '');
 const cell = v => { const s = String(v ?? ''); return /^[=+\-@]/.test(s) ? `"'${s.replace(/"/g, '""')}"` : `"${s.replace(/"/g, '""')}"`; };
 const csv = (head, rows) => '﻿' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
+// 秘密情報カラムは全データ出力でも絶対に出さない
+const SECRET_KEY = /token|secret|password|passwd|api_?key|credential|webhook|stripe|line_user_id|payment_link|checkout|private_key|access_key|pin_hash|_hash$/i;
+// テーブル単位の全件出力（管理画面の全データ）。orderは存在するカラムで並べる
+const GENERIC = {
+  store: { table: 'providers' },
+  services: { table: 'provider_services', order: 'sort_order' },
+  package_defs: { table: 'service_packages', order: 'created_at' },
+  tickets: { table: 'provider_tickets', order: 'sort_order' },
+  staff: { table: 'provider_staff', order: 'sort_order' },
+  karte_fields: { table: 'provider_karte_fields', order: 'sort_order' },
+  notes: { table: 'provider_customer_notes', order: 'created_at' },
+  posture: { table: 'provider_posture_entries', order: 'created_at' },
+  health_advice: { table: 'provider_health_advice_entries', order: 'created_at' },
+  membership_plans: { table: 'provider_membership_plans', order: 'created_at' },
+  membership_payments: { table: 'provider_membership_payments', order: 'created_at' },
+  invoices: { table: 'provider_invoices', order: 'created_at' },
+  pos_transactions: { table: 'provider_pos_transactions', order: 'created_at' },
+  classes: { table: 'provider_classes', order: 'created_at' },
+  slots: { table: 'provider_slots', order: 'created_at' },
+  events: { table: 'provider_events', order: 'created_at' },
+  resources: { table: 'provider_resources', order: 'created_at' },
+  lockers: { table: 'provider_lockers', order: 'created_at' },
+  locker_contracts: { table: 'provider_locker_contracts', order: 'created_at' },
+  products: { table: 'provider_products', order: 'created_at' },
+  shifts: { table: 'provider_shift_entries', order: 'date' },
+  shift_requests: { table: 'provider_shift_requests', order: 'date' },
+  attendance: { table: 'provider_attendance_punches', order: 'punched_at' },
+  paid_leave: { table: 'provider_paid_leave_requests', order: 'created_at' },
+  staff_blocks: { table: 'provider_staff_blocks', order: 'created_at' },
+  closed_dates: { table: 'provider_closed_dates', order: 'created_at' },
+  broadcasts: { table: 'provider_broadcasts', order: 'created_at' },
+  surveys: { table: 'provider_surveys', order: 'created_at' },
+  survey_responses: { table: 'provider_survey_responses', order: 'created_at' },
+  referrals: { table: 'provider_referrals', order: 'created_at' },
+  member_types: { table: 'provider_member_types', order: 'created_at' },
+  customer_tags: { table: 'provider_customer_tags', order: 'created_at' },
+  line_links: { table: 'provider_customer_line_links', order: 'linked_at' },
+  contracts: { table: 'customer_contract_documents', order: 'created_at', drop: ['file_path'] },
+};
 
 async function all(q) {
   const out = [];
@@ -151,6 +192,106 @@ async function __POST(request) {
           review ? (review.kind === 'unknown' ? '要確認' : '推測入力') : '',
         ];
       }));
+  } else if (b.type === 'karte') {
+    // カルテ（2026-12-25 渡邉要望：解約・見送り時にカルテ本文もそのまま引き継げる形で全件出力）
+    // 記録1件=1行の横持ち。カルテ項目は店舗ごとに可変のため、項目名を列にして並べる。
+    // 写真はCSVに入らないため、7日間有効の署名URLとファイル名を付ける（期限内に保存してもらう）。
+    const [entries, fields, cps, manual] = await Promise.all([
+      all(() => supabase.from('provider_karte_entries')
+        .select('id, user_id, manual_customer_id, note, custom_values, menu_name, staff_id, created_at')
+        .eq('provider_id', pid).order('created_at')),
+      supabase.from('provider_karte_fields').select('id, label, sort_order').eq('provider_id', pid)
+        .order('sort_order').then(r => r.data || []),
+      all(() => supabase.from('provider_customer_profiles')
+        .select('user_id, manual_customer_id, last_name, first_name, phone, email')
+        .eq('provider_id', pid).order('id')),
+      all(() => supabase.from('provider_manual_customers').select('id, display_name, linked_user_id').eq('provider_id', pid).order('id')),
+    ]);
+    const uids = [...new Set(entries.map(e => e.user_id).filter(Boolean))];
+    const profs = await inChunks(uids, part => supabase.from('profiles').select('id, display_name, last_name, first_name').in('id', part));
+    const name = {}; profs.forEach(p => { name[p.id] = [p.last_name, p.first_name].filter(Boolean).join(' ') || p.display_name || ''; });
+    const contactU = {}, contactM = {};
+    cps.forEach(c => {
+      const n = [c.last_name, c.first_name].filter(Boolean).join(' ');
+      if (c.user_id) { if (n) name[c.user_id] = n; contactU[c.user_id] = c; }
+      if (c.manual_customer_id) contactM[c.manual_customer_id] = c;
+    });
+    const manualOf = Object.fromEntries(manual.map(m => [m.id, m]));
+    // 削除済み項目の値も落とさないよう、現行項目に無いキーは末尾に列を足す
+    const fieldIds = new Set(fields.map(f => f.id));
+    const extraKeys = [...new Set(entries.flatMap(e => Object.keys(e.custom_values || {})))]
+      .filter(k => k !== KARTE_PHOTO_KEY && !fieldIds.has(k));
+    const fmt = v => Array.isArray(v) ? v.join(' / ')
+      : (v && typeof v === 'object') ? JSON.stringify(v) : (v ?? '');
+    // 写真の署名URL（7日有効）。パスは自店舗の記録に付いたものだけ
+    const paths = [...new Set(entries.flatMap(e => kartePhotoPaths(e)))];
+    const signedByPath = new Map();
+    for (let i = 0; i < paths.length; i += 500) {
+      const { data } = await supabase.storage.from(CUSTOMER_RECORD_BUCKET)
+        .createSignedUrls(paths.slice(i, i + 500), 7 * 24 * 3600);
+      (data || []).forEach(d => { if (d?.path && d.signedUrl) signedByPath.set(d.path, d.signedUrl); });
+    }
+    const who = e => {
+      const m = e.manual_customer_id ? manualOf[e.manual_customer_id] : null;
+      const uid = e.user_id || m?.linked_user_id || null;
+      const c = (uid && contactU[uid]) || (e.manual_customer_id && contactM[e.manual_customer_id]) || null;
+      const n = (uid && name[uid]) || m?.display_name
+        || (c ? [c.last_name, c.first_name].filter(Boolean).join(' ') : '');
+      return { name: n || '', phone: c?.phone || '', email: c?.email || '' };
+    };
+    const head = ['お名前', '電話番号', 'メールアドレス', '記録日時', '担当', '利用メニュー', 'メモ本文',
+      ...fields.map(f => f.label), ...extraKeys.map(() => '項目（削除済み）'),
+      '写真ファイル名', '写真URL（出力から7日間有効）'];
+    const rows = entries.map(e => {
+      const w = who(e);
+      const cv = e.custom_values || {};
+      const photos = kartePhotoPaths(e);
+      return [w.name, w.phone, w.email, jst(e.created_at), staffName[e.staff_id] || '', e.menu_name || '', e.note || '',
+        ...fields.map(f => fmt(cv[f.id])), ...extraKeys.map(k => fmt(cv[k])),
+        photos.map(kartePhotoId).join('\n'),
+        photos.map(p => signedByPath.get(p) || '').filter(Boolean).join('\n'),
+        e.created_at, w.name];
+    }).sort((a, b) => a[a.length - 1].localeCompare(b[b.length - 1], 'ja') || String(a[a.length - 2]).localeCompare(String(b[b.length - 2])))
+      .map(r => r.slice(0, -2));
+    body = csv(head, rows);
+  } else if (GENERIC[b.type]) {
+    // 管理画面の全データ出力（2026-12-25 渡邉要望）。テーブル単位で全カラムを出すが、
+    // 認証情報・トークン・決済ID等の秘密情報カラムは必ず落とす。
+    const g = GENERIC[b.type];
+    let rows;
+    if (g.table === 'providers') {
+      rows = await supabase.from('providers').select('*').eq('id', pid).then(r => r.data || []);
+    } else {
+      // 並び順カラムが無いテーブルではエラーになるため、その場合は並び順なしで取り直す
+      const probe = await supabase.from(g.table).select('*').eq('provider_id', pid)
+        .order(g.order || 'created_at', { ascending: true }).range(0, 0);
+      rows = probe.error
+        ? await all(() => supabase.from(g.table).select('*').eq('provider_id', pid))
+        : await all(() => supabase.from(g.table).select('*').eq('provider_id', pid).order(g.order || 'created_at', { ascending: true }));
+    }
+    const drop = k => SECRET_KEY.test(k) || (g.drop || []).includes(k);
+    const keys = [...new Set(rows.flatMap(r => Object.keys(r)))].filter(k => k !== 'provider_id' && !drop(k));
+    // 担当・顧客のIDは名前も併記して引き継ぎやすくする
+    const uids = [...new Set(rows.map(r => r.user_id).filter(Boolean))];
+    const mids = [...new Set(rows.map(r => r.manual_customer_id).filter(Boolean))];
+    const [profs, cps, manual] = await Promise.all([
+      inChunks(uids, part => supabase.from('profiles').select('id, display_name, last_name, first_name').in('id', part)),
+      inChunks(uids, part => supabase.from('provider_customer_profiles').select('user_id, last_name, first_name').eq('provider_id', pid).in('user_id', part)),
+      mids.length ? all(() => supabase.from('provider_manual_customers').select('id, display_name').eq('provider_id', pid).order('id')) : [],
+    ]);
+    const custName = {}; profs.forEach(p => { custName[p.id] = [p.last_name, p.first_name].filter(Boolean).join(' ') || p.display_name || ''; });
+    cps.forEach(c => { const n = [c.last_name, c.first_name].filter(Boolean).join(' '); if (n) custName[c.user_id] = n; });
+    const manualName = Object.fromEntries(manual.map(m => [m.id, m.display_name]));
+    const fmt = v => Array.isArray(v) ? v.map(x => (x && typeof x === 'object') ? JSON.stringify(x) : x).join(' / ')
+      : (v && typeof v === 'object') ? JSON.stringify(v) : (v ?? '');
+    const head = [...(keys.includes('staff_id') ? ['担当名'] : []),
+      ...(keys.includes('user_id') || keys.includes('manual_customer_id') ? ['お名前'] : []), ...keys];
+    body = csv(head, rows.map(r => [
+      ...(keys.includes('staff_id') ? [staffName[r.staff_id] || ''] : []),
+      ...(keys.includes('user_id') || keys.includes('manual_customer_id')
+        ? [custName[r.user_id] || manualName[r.manual_customer_id] || ''] : []),
+      ...keys.map(k => fmt(r[k])),
+    ]));
   } else {
     return Response.json({ error: '出力する種類を選んでください' }, { status: 400 });
   }

@@ -1908,20 +1908,36 @@ export default function ProviderDashboardPage() {
           <tbody>${rows.slice().reverse().map(x => `<tr><td>${x.month.replace('-', '年')}月</td>${COLS.map(([k]) => `<td>${k === 'sales' ? yen(x[k]) : x[k]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
       }
       document.getElementById('rp-months')?.addEventListener('change', load);
+      const EXPORT_NAME = { customers: '顧客一覧', reservations: '予約', sales: '売上', memberships: '会員プラン', checkins: 'チェックイン', packages: '回数券', karte: 'カルテ', store: '店舗情報', services: 'メニュー', package_defs: '回数券の種類', tickets: 'チケット定義', staff: 'スタッフ', karte_fields: 'カルテ項目の定義', notes: '接客メモ', posture: '姿勢分析の記録', health_advice: '健康アドバイスの記録', membership_plans: '会員プランの定義', membership_payments: '会員プランの支払い', invoices: '請求書', pos_transactions: 'レジ取引', classes: 'クラス', slots: '開催回', events: 'イベント', resources: '設備・部屋', lockers: 'ロッカー', locker_contracts: 'ロッカー契約', products: '商品・在庫', shifts: 'シフト', shift_requests: 'シフト希望', attendance: '勤怠', paid_leave: '有給申請', staff_blocks: 'スタッフの休み', closed_dates: '休業日', broadcasts: '声かけ・一斉送信の履歴', surveys: 'アンケート', survey_responses: 'アンケート回答', referrals: '紹介', member_types: 'メンバータイプ', customer_tags: '顧客タグ', line_links: 'LINE連携した顧客', contracts: '契約書の一覧' };
+      const downloadCsv = async (type, from, to) => {
+        const r = await fetch('/api/provider/export', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getSupabaseToken()}` }, body: JSON.stringify({ type, from, to }) });
+        if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || '出力できませんでした'); }
+        const blob = await r.blob();
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+        a.download = `${EXPORT_NAME[type] || type}_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+      };
       document.getElementById('rp-export-btn')?.addEventListener('click', async () => {
         const type = document.getElementById('rp-type').value;
         const from = document.getElementById('rp-from').value; const to = document.getElementById('rp-to').value;
         const btn = document.getElementById('rp-export-btn'); btn.disabled = true;
-        const r = await fetch('/api/provider/export', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getSupabaseToken()}` }, body: JSON.stringify({ type, from, to }) });
+        try { await downloadCsv(type, from, to); showToast('CSVを保存しました（出力したことは操作ログに残ります）'); }
+        catch (e) { showToast(e.message); }
         btn.disabled = false;
-        if (!r.ok) { const d = await r.json().catch(() => ({})); showToast(d.error || '出力できませんでした'); return; }
-        const blob = await r.blob();
-        const NAME = { customers: '顧客一覧', reservations: '予約', sales: '売上', memberships: '会員プラン', checkins: 'チェックイン', packages: '回数券' };
-        const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-        a.download = `${NAME[type]}_${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-        showToast('CSVを保存しました（出力したことは操作ログに残ります）');
       });
-      document.getElementById('rp-type')?.addEventListener('change', e => { document.getElementById('rp-range').style.display = e.target.value === 'customers' || e.target.value === 'memberships' || e.target.value === 'packages' ? 'none' : ''; });
+      // 全データ一括出力（2026-12-25 渡邉要望）：全種別を順番にCSV保存する
+      document.getElementById('rp-export-all-btn')?.addEventListener('click', async () => {
+        const btn = document.getElementById('rp-export-all-btn'); btn.disabled = true;
+        const types = Object.keys(EXPORT_NAME);
+        let done = 0; const failed = [];
+        for (const type of types) {
+          try { await downloadCsv(type, '', ''); done++; } catch { failed.push(EXPORT_NAME[type]); }
+          await new Promise(res => setTimeout(res, 400));
+        }
+        btn.disabled = false;
+        showToast(failed.length ? `${done}件を保存しました（失敗：${failed.join('、')}）` : `全${done}件のCSVを保存しました（出力したことは操作ログに残ります）`);
+      });
+      document.getElementById('rp-type')?.addEventListener('change', e => { document.getElementById('rp-range').style.display = ['reservations','sales','checkins'].includes(e.target.value) ? '' : 'none'; });
       document.querySelectorAll('[data-tab="reports"]').forEach(btn => btn.addEventListener('click', load));
       if (new URLSearchParams(location.search).get('tab') === 'reports') load();
     })();
@@ -22036,15 +22052,16 @@ export default function ProviderDashboardPage() {
           <div className="card stack" style={{ padding: '24px', gap: '12px' }}>
               <div>
                 <h3 style={{ margin: '0 0 6px', fontSize: '15px' }}>データ出力（CSV）</h3>
-                <p style={{ fontSize: '12.5px', margin: 0, lineHeight: 1.7, color: '#1a1410' }}>Excelやスプレッドシートで開けるCSVで保存します。お客様の個人情報を含むため、出力した人と日時は操作ログに残ります。保存したファイルの扱いにはご注意ください。</p>
+                <p style={{ fontSize: '12.5px', margin: 0, lineHeight: 1.7, color: '#1a1410' }}>Excelやスプレッドシートで開けるCSVで保存します。顧客・カルテ・予約・売上・回数券など管理画面のデータを種別ごとに、または「全データを一括で保存」でまとめて出力できます（パスワードや連携トークン等の秘密情報は含まれません。カルテ写真はCSV内のURLから出力後7日以内に保存してください）。お客様の個人情報を含むため、出力した人と日時は操作ログに残ります。保存したファイルの扱いにはご注意ください。</p>
               </div>
               <div className="rp-export">
-                <label>出力するデータ<select id="rp-type" className="rp-select"><option value="customers">顧客一覧（基本情報・タイプ・タグ・来店回数）</option><option value="reservations">予約</option><option value="sales">売上</option><option value="memberships">会員プラン（入会・休会・退会）</option><option value="checkins">チェックイン</option><option value="packages">回数券（残回数・有効期限）</option></select></label>
+                <label>出力するデータ<select id="rp-type" className="rp-select"><option value="customers">顧客一覧（基本情報・タイプ・タグ・来店回数）</option><option value="reservations">予約</option><option value="sales">売上</option><option value="memberships">会員プラン（入会・休会・退会）</option><option value="checkins">チェックイン</option><option value="packages">回数券（残回数・有効期限）</option><option value="karte">カルテ（メモ本文・項目・写真URL）</option><option value="store">店舗情報</option><option value="services">メニュー</option><option value="package_defs">回数券の種類（定義）</option><option value="tickets">チケット定義</option><option value="staff">スタッフ</option><option value="karte_fields">カルテ項目の定義</option><option value="notes">接客メモ</option><option value="posture">姿勢分析の記録</option><option value="health_advice">健康アドバイスの記録</option><option value="membership_plans">会員プランの定義</option><option value="membership_payments">会員プランの支払い</option><option value="invoices">請求書</option><option value="pos_transactions">レジ取引</option><option value="classes">クラス</option><option value="slots">開催回</option><option value="events">イベント</option><option value="resources">設備・部屋</option><option value="lockers">ロッカー</option><option value="locker_contracts">ロッカー契約</option><option value="products">商品・在庫</option><option value="shifts">シフト</option><option value="shift_requests">シフト希望</option><option value="attendance">勤怠</option><option value="paid_leave">有給申請</option><option value="staff_blocks">スタッフの休み</option><option value="closed_dates">休業日</option><option value="broadcasts">声かけ・一斉送信の履歴</option><option value="surveys">アンケート</option><option value="survey_responses">アンケート回答</option><option value="referrals">紹介</option><option value="member_types">メンバータイプ</option><option value="customer_tags">顧客タグ</option><option value="line_links">LINE連携した顧客</option><option value="contracts">契約書の一覧</option></select></label>
                 <div id="rp-range" className="rp-range" style={{ display: 'none' }}>
                   <label>いつから<input type="date" id="rp-from" /></label>
                   <label>いつまで<input type="date" id="rp-to" /></label>
                 </div>
                 <button type="button" className="btn" id="rp-export-btn">CSVで保存</button>
+                <button type="button" className="btn btn-ghost" id="rp-export-all-btn">全データを一括で保存</button>
               </div>
             </div>
             {/* URLからの下書き（2026-12-11 第3段）：公式サイト・掲載ページから店舗情報・営業時間・メニューを読み取り、確認して反映 */}
