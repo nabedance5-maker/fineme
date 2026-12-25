@@ -1,11 +1,12 @@
 // POST /api/provider/export → CSV（でお要望 2026-10-19：hacomono差分 #11「検索エクスポート」相当）
-// type: customers / reservations / sales / memberships / checkins。from・to（YYYY-MM-DD）で期間を絞れる（顧客は全件）。
+// type: customers / reservations / sales / memberships / checkins / packages。from・to（YYYY-MM-DD）で期間を絞れる（顧客・回数券は全件）。
 // 個人情報を含むため POST にして、誰がいつ出力したかを操作ログに残す。
 export const dynamic = 'force-dynamic';
 import { getSupabase } from '@/lib/supabase';
 import { withAudit } from '@/lib/activity-log';
 import { memberAuth } from '@/lib/provider-members';
 import { providerCustomerIds } from '@/lib/broadcast';
+import { loadPackageReviews, reviewOf } from '@/lib/package-review';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 const GENDER = { female: '女性', male: '男性', other: 'その他' };
@@ -107,6 +108,49 @@ async function __POST(request) {
     ]);
     const name = {}; profs.forEach(p => { name[p.id] = [p.last_name, p.first_name].filter(Boolean).join(' ') || p.display_name; }); cps.forEach(c => { const n = [c.last_name, c.first_name].filter(Boolean).join(' '); if (n) name[c.user_id] = n; });
     body = csv(['日時', 'お名前', '方法'], rows.map(r => [jst(r.created_at), r.user_id ? name[r.user_id] || '' : r.offline_member_name || '', r.method === 'qr' ? 'QR' : '手動']));
+  } else if (b.type === 'packages') {
+    // 回数券（2026-12-25 渡邉要望：解約・見送り時に残回数・期限をそのまま引き継げる形で全件出力）
+    const rows = await all(() => supabase.from('customer_packages')
+      .select('id, user_id, package_id, package_name, total_sessions, package_type, purchased_at, expires_at, subscription_status')
+      .eq('provider_id', pid).order('purchased_at'));
+    const uids = [...new Set(rows.map(r => r.user_id).filter(Boolean))];
+    const [usages, profs, cps, manual, defs, reviews] = await Promise.all([
+      inChunks(rows.map(r => r.id), part => supabase.from('package_usages').select('customer_package_id, undone_at').in('customer_package_id', part)),
+      inChunks(uids, part => supabase.from('profiles').select('id, display_name, last_name, first_name').in('id', part)),
+      inChunks(uids, part => supabase.from('provider_customer_profiles').select('user_id, last_name, first_name, phone, email').eq('provider_id', pid).in('user_id', part)),
+      all(() => supabase.from('provider_manual_customers').select('id, display_name, linked_user_id').eq('provider_id', pid).order('id')),
+      supabase.from('service_packages').select('id, name, price').eq('provider_id', pid).then(r => r.data || []),
+      loadPackageReviews(supabase, pid),
+    ]);
+    const usedOf = {}; usages.forEach(u => { if (!u.undone_at) usedOf[u.customer_package_id] = (usedOf[u.customer_package_id] || 0) + 1; });
+    const name = {}; profs.forEach(p => { name[p.id] = [p.last_name, p.first_name].filter(Boolean).join(' ') || p.display_name || ''; });
+    const contact = {}; cps.forEach(c => { const n = [c.last_name, c.first_name].filter(Boolean).join(' '); if (n) name[c.user_id] = n; contact[c.user_id] = c; });
+    const manualByUser = {}; manual.forEach(m => { if (m.linked_user_id) manualByUser[m.linked_user_id] = m; });
+    const defOf = Object.fromEntries(defs.map(d => [d.id, d]));
+    const PTYPE = { fixed_count: '回数券', unlimited: '通い放題', subscription: '月額（自動付与）' };
+    const now = Date.now();
+    body = csv(['お名前', '電話番号', 'メールアドレス', '回数券名', '種類', '価格', '総回数', '使用回数', '残回数', '有効期限', '購入・付与日', '状態', '確認状態'],
+      rows.map(r => {
+        const used = usedOf[r.id] || 0;
+        const unlimited = r.package_type === 'unlimited';
+        const remaining = unlimited ? '' : Math.max(0, (r.total_sessions || 0) - used);
+        const expired = r.expires_at ? new Date(r.expires_at).getTime() < now : false;
+        const status = r.subscription_status === 'cancelled' ? '解約済み'
+          : expired ? '期限切れ' : (!unlimited && remaining <= 0) ? '使い切り' : '有効';
+        const review = reviewOf(reviews, { manual_id: manualByUser[r.user_id]?.id, user_id: r.user_id, customer_package_id: r.id });
+        return [
+          name[r.user_id] || manualByUser[r.user_id]?.display_name || '',
+          contact[r.user_id]?.phone || '', contact[r.user_id]?.email || '',
+          r.package_name || defOf[r.package_id]?.name || '',
+          PTYPE[r.package_type] || r.package_type || '',
+          defOf[r.package_id]?.price ?? '',
+          unlimited ? '' : (r.total_sessions ?? ''), used, remaining,
+          r.expires_at ? jst(r.expires_at).slice(0, 10) : '',
+          r.purchased_at ? jst(r.purchased_at).slice(0, 10) : '',
+          status,
+          review ? (review.kind === 'unknown' ? '要確認' : '推測入力') : '',
+        ];
+      }));
   } else {
     return Response.json({ error: '出力する種類を選んでください' }, { status: 400 });
   }

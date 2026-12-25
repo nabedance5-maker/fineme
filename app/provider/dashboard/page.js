@@ -1916,12 +1916,12 @@ export default function ProviderDashboardPage() {
         btn.disabled = false;
         if (!r.ok) { const d = await r.json().catch(() => ({})); showToast(d.error || '出力できませんでした'); return; }
         const blob = await r.blob();
-        const NAME = { customers: '顧客一覧', reservations: '予約', sales: '売上', memberships: '会員プラン', checkins: 'チェックイン' };
+        const NAME = { customers: '顧客一覧', reservations: '予約', sales: '売上', memberships: '会員プラン', checkins: 'チェックイン', packages: '回数券' };
         const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
         a.download = `${NAME[type]}_${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
         showToast('CSVを保存しました（出力したことは操作ログに残ります）');
       });
-      document.getElementById('rp-type')?.addEventListener('change', e => { document.getElementById('rp-range').style.display = e.target.value === 'customers' || e.target.value === 'memberships' ? 'none' : ''; });
+      document.getElementById('rp-type')?.addEventListener('change', e => { document.getElementById('rp-range').style.display = e.target.value === 'customers' || e.target.value === 'memberships' || e.target.value === 'packages' ? 'none' : ''; });
       document.querySelectorAll('[data-tab="reports"]').forEach(btn => btn.addEventListener('click', load));
       if (new URLSearchParams(location.search).get('tab') === 'reports') load();
     })();
@@ -22039,7 +22039,7 @@ export default function ProviderDashboardPage() {
                 <p style={{ fontSize: '12.5px', margin: 0, lineHeight: 1.7, color: '#1a1410' }}>Excelやスプレッドシートで開けるCSVで保存します。お客様の個人情報を含むため、出力した人と日時は操作ログに残ります。保存したファイルの扱いにはご注意ください。</p>
               </div>
               <div className="rp-export">
-                <label>出力するデータ<select id="rp-type" className="rp-select"><option value="customers">顧客一覧（基本情報・タイプ・タグ・来店回数）</option><option value="reservations">予約</option><option value="sales">売上</option><option value="memberships">会員プラン（入会・休会・退会）</option><option value="checkins">チェックイン</option></select></label>
+                <label>出力するデータ<select id="rp-type" className="rp-select"><option value="customers">顧客一覧（基本情報・タイプ・タグ・来店回数）</option><option value="reservations">予約</option><option value="sales">売上</option><option value="memberships">会員プラン（入会・休会・退会）</option><option value="checkins">チェックイン</option><option value="packages">回数券（残回数・有効期限）</option></select></label>
                 <div id="rp-range" className="rp-range" style={{ display: 'none' }}>
                   <label>いつから<input type="date" id="rp-from" /></label>
                   <label>いつまで<input type="date" id="rp-to" /></label>
