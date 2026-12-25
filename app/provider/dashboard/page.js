@@ -18720,6 +18720,9 @@ export default function ProviderDashboardPage() {
                 </div>
                 <div className="pd-panel-section" data-panel="analytics" style={{ display: 'none' }}>
                   <button className="tab-btn" data-tab="analytics">リピート分析</button>
+                  <button className="tab-btn" data-tab="trial-funnel">体験→入会</button>
+                  <button className="tab-btn" data-tab="area-demand">エリア需要</button>
+                  <button className="tab-btn" data-tab="ltv-cac">LTV/CAC</button>
                 </div>
                 <div className="pd-panel-section" data-panel="sales" style={{ display: 'none' }}>
                   <button className="tab-btn" data-tab="sales">売上管理</button>
@@ -18751,9 +18754,6 @@ export default function ProviderDashboardPage() {
                   <button className="tab-btn" data-tab="attendance" data-feature="attendance">打刻・勤怠記録<span className="feature-off-badge" data-feature-badge></span></button>
                 </div>
                 <div className="pd-panel-section" data-panel="growth" style={{ display: 'none' }}>
-                  <button className="tab-btn" data-tab="trial-funnel">体験→入会</button>
-                  <button className="tab-btn" data-tab="area-demand">エリア需要</button>
-                  <button className="tab-btn" data-tab="ltv-cac">LTV/CAC</button>
                   <button className="tab-btn" data-tab="referral">紹介報酬</button>
                   <button className="tab-btn" data-tab="qr">紹介QR</button>
                   <button className="tab-btn" data-tab="member-referral" data-feature="referral_program">友達紹介<span className="feature-off-badge" data-feature-badge></span></button>
