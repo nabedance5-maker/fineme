@@ -24,6 +24,7 @@ import SetupWizard from './SetupWizard';
 import LineSetupSteps from './LineSetupSteps';
 import CoachMarks, { PLAY_TOUR_EVENT } from './CoachMarks';
 import StoreSuggestion from './StoreSuggestion';
+import AnalyticsPanel from './AnalyticsPanel';
 import { COACH_TOURS, COACH_TOUR_MENU } from '@/lib/coach-tours';
 import SetupGuide from './SetupGuide';
 import LineOverview from './LineOverview';
@@ -18677,6 +18678,7 @@ export default function ProviderDashboardPage() {
                 <button type="button" className="pd-rail-btn active" data-category="reservation">予約</button>
                 <button type="button" className="pd-rail-btn" data-category="home">ホーム</button>
                 <button type="button" className="pd-rail-btn" data-category="customer">顧客</button>
+                <button type="button" className="pd-rail-btn" data-category="analytics">分析</button>
                 <button type="button" className="pd-rail-btn" data-category="sales">売上</button>
                 <button type="button" className="pd-rail-btn" data-category="store">店舗設定</button>
                 <button type="button" className="pd-rail-btn" data-category="labor">勤怠</button>
@@ -18715,6 +18717,9 @@ export default function ProviderDashboardPage() {
                   <button className="tab-btn" data-tab="reviews" data-feature="review_request">クチコミ<span className="feature-off-badge" data-feature-badge></span></button>
                   <button className="tab-btn" data-tab="scripts">接客の引き出し</button>
                   <button className="tab-btn" data-tab="visit-settings">来店設定</button>
+                </div>
+                <div className="pd-panel-section" data-panel="analytics" style={{ display: 'none' }}>
+                  <button className="tab-btn" data-tab="analytics">リピート分析</button>
                 </div>
                 <div className="pd-panel-section" data-panel="sales" style={{ display: 'none' }}>
                   <button className="tab-btn" data-tab="sales">売上管理</button>
@@ -18820,6 +18825,11 @@ export default function ProviderDashboardPage() {
               <a id="today-partner-link" href="/sales-partner" target="_blank" rel="noopener noreferrer" className="btn btn-ghost" style={{ fontSize: '13px', alignSelf: 'flex-start' }}>紹介パートナーについて</a>
             </div>
           </div>
+        </div>
+
+        {/* タブ：分析（2026-12-25）。今日の行動リスト・KPI・ファネル。中身はAnalyticsPanel */}
+        <div className="tab-pane" id="tab-analytics">
+          <AnalyticsPanel />
         </div>
 
         {/* タブ：チュートリアル一覧（全タブの使い方まとめ） */}
