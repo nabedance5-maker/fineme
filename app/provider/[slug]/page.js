@@ -9,6 +9,7 @@ import { WEEKDAY_LABEL_BH } from '@/lib/business-hours-labels';
 import { themeToCssVars } from '@/lib/provider-theme';
 import { freshAccessToken } from '@/lib/browser-auth';
 import { isShown } from '@/lib/page-visibility';
+import { effectiveBookingFee } from '@/lib/booking-fee';
 
 const supabaseAnon = createClient(
   'https://qsfpzlvucqzmjldshwwd.supabase.co',
@@ -2017,7 +2018,7 @@ function ConsultTab({ provider, services, staff, selectedService, onServiceSelec
       const noteParts = [
         selectedService ? `【メニュー】${selectedService.name}${selectedPackageId ? '（チケットを使用）' : Number(selectedService.price) > 0 ? `（単発 ¥${Number(selectedService.price).toLocaleString()}）` : ''}` : '',
         (!selectedService && menuNameHint) ? `【ご希望のメニュー】${menuNameHint}` : '',
-        selectedStaff ? `【ご指名】${selectedStaff.name}${selectedStaff.booking_fee > 0 ? `（指名料¥${Number(selectedStaff.booking_fee).toLocaleString()}）` : ''}` : '',
+        selectedStaff ? `【ご指名】${selectedStaff.name}${effectiveBookingFee(selectedStaff, useInstant ? selectedSlotObj?.date : formState.date) > 0 ? `（指名料¥${effectiveBookingFee(selectedStaff, useInstant ? selectedSlotObj?.date : formState.date).toLocaleString()}）` : ''}` : '',
         (!useInstant && formState.date2) ? `【第2希望】${formState.date2} ${formState.time2}` : '',
         (!useInstant && formState.date3) ? `【第3希望】${formState.date3} ${formState.time3}` : '',
         formState.message,
@@ -2116,8 +2117,8 @@ function ConsultTab({ provider, services, staff, selectedService, onServiceSelec
               <label key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', border: `1px solid ${staffId === s.id ? 'var(--pv-accent)' : tx(15)}`, background: staffId === s.id ? ac(8) : 'transparent', borderRadius: '10px', cursor: 'pointer' }}>
                 <input type="radio" name="staff" checked={staffId === s.id} onChange={() => setStaffId(s.id)} style={{ accentColor: 'var(--pv-accent)' }} />
                 <span style={{ flex: 1, fontSize: 'calc(13px * var(--pv-fs))', color: 'color-mix(in srgb, var(--pv-text) 75%, transparent)' }}>{s.name}{s.role ? `（${s.role}）` : ''}</span>
-                <span style={{ fontSize: 'calc(12px * var(--pv-fs))', fontWeight: '700', color: s.booking_fee > 0 ? 'var(--pv-text)' : tx(62), flexShrink: 0 }}>
-                  {s.booking_fee > 0 ? `指名料 ¥${Number(s.booking_fee).toLocaleString()}` : '無料'}
+                <span style={{ fontSize: 'calc(12px * var(--pv-fs))', fontWeight: '700', color: effectiveBookingFee(s, formState.date || selectedSlotObj?.date) > 0 ? 'var(--pv-text)' : tx(62), flexShrink: 0 }}>
+                  {effectiveBookingFee(s, formState.date || selectedSlotObj?.date) > 0 ? `指名料 ¥${effectiveBookingFee(s, formState.date || selectedSlotObj?.date).toLocaleString()}` : '無料'}
                 </span>
               </label>
             ))}

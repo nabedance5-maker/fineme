@@ -2,6 +2,7 @@
 // POST /api/provider/staff   → スタッフ追加
 import { getSupabase } from '@/lib/supabase';
 import { withAudit } from '@/lib/activity-log';
+import { normalizeBookingFeeStartDate } from '@/lib/booking-fee';
 
 const supabase = new Proxy({}, { get(_, p) { return getSupabase()[p]; } });
 
@@ -84,7 +85,7 @@ async function __POST(request) {
   if (!provider) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
   const body = await request.json();
-  const { name, role, bio, photo_url, experience_years, credentials, is_featured, sort_order, strong_types, strong_axes, bookable, booking_fee, is_public } = body;
+  const { name, role, bio, photo_url, experience_years, credentials, is_featured, sort_order, strong_types, strong_axes, bookable, booking_fee, booking_fee_start_date, is_public } = body;
   if (!name?.trim()) return Response.json({ error: '名前は必須です' }, { status: 400 });
 
   const { data, error } = await supabase
@@ -105,6 +106,9 @@ async function __POST(request) {
       // 公開予約フォームの指名候補に出さない（裏方スタッフ等）。booking_feeは指名料（円）。
       bookable: bookable === undefined ? true : !!bookable,
       booking_fee: booking_fee ? Math.max(0, Number(booking_fee)) : 0,
+      // 指名料の開始日（null＝常時有効）。不正な日付は入れない
+      ...(normalizeBookingFeeStartDate(booking_fee_start_date)
+        ? { booking_fee_start_date: normalizeBookingFeeStartDate(booking_fee_start_date) } : {}),
       is_public: is_public === undefined ? true : !!is_public,
     })
     .select()

@@ -3392,7 +3392,7 @@ export default function ProviderDashboardPage() {
                 ${s.is_public === false ? '<span style="font-size:10px;background:#f3f4f6;color:#6b7280;padding:1px 6px;border-radius:99px;border:1px solid #d1d5db">非公開</span>' : ''}
                 ${s.role ? `<span style="font-size:12px;color:#6b7280">${esc(s.role)}</span>` : ''}
                 ${staffConds[s.id] ? `<span style="font-size:10px;background:#eef2ff;color:#4f46e5;padding:1px 6px;border-radius:99px">${esc(STAFF_EMP_LABEL[staffConds[s.id].employment_type] || '')}</span>` : ''}
-                ${s.bookable === false ? '<span style="font-size:10px;background:#f3f4f6;color:#9ca3af;padding:1px 6px;border-radius:99px">指名候補に出さない</span>' : s.booking_fee > 0 ? `<span style="font-size:10px;background:#eef2ff;color:#4338ca;padding:1px 6px;border-radius:99px">指名料¥${Number(s.booking_fee).toLocaleString()}</span>` : ''}
+                ${s.bookable === false ? '<span style="font-size:10px;background:#f3f4f6;color:#9ca3af;padding:1px 6px;border-radius:99px">指名候補に出さない</span>' : s.booking_fee > 0 ? `<span style="font-size:10px;background:#eef2ff;color:#4338ca;padding:1px 6px;border-radius:99px">指名料¥${Number(s.booking_fee).toLocaleString()}${s.booking_fee_start_date ? `（${String(s.booking_fee_start_date).slice(0, 10)}〜）` : ''}</span>` : ''}
               </div>
               ${staffCapsHtml(s)}
               ${s.experience_years ? `<span style="font-size:11px;color:#059669">経験${s.experience_years}年</span>` : ''}
@@ -3419,6 +3419,7 @@ export default function ProviderDashboardPage() {
           editForm.elements['bookable'].checked   = s.bookable !== false;
           editForm.elements['is_public'].checked  = s.is_public !== false;
           editForm.elements['booking_fee'].value  = s.booking_fee || '';
+          if (editForm.elements['booking_fee_start_date']) editForm.elements['booking_fee_start_date'].value = s.booking_fee_start_date ? String(s.booking_fee_start_date).slice(0, 10) : '';
           editForm.elements['_staff_id'].value    = s.id;
           showGallery(s.id);
           editForm.elements['strong_types_text'].value = (s.strong_types || []).join(', ');
@@ -3474,6 +3475,7 @@ export default function ProviderDashboardPage() {
           bookable: !!editForm.elements['bookable'].checked,
           is_public: !!editForm.elements['is_public'].checked,
           booking_fee: fd.get('booking_fee') ? Number(fd.get('booking_fee')) : 0,
+          booking_fee_start_date: fd.get('booking_fee_start_date') || null,
           strong_axes: Array.from(document.querySelectorAll('#staff-strong-axes input:checked')).map(i => i.value),
           strong_types: String(fd.get('strong_types_text') || '').split(',').map(s => s.trim()).filter(Boolean),
         };
@@ -19670,6 +19672,7 @@ export default function ProviderDashboardPage() {
                 <label htmlFor="staff-bookable" style={{ margin: '0', fontSize: '13px', fontWeight: '400' }}>予約時の指名候補に出す</label>
               </div>
               <div className="form-field"><label>指名料（円・任意）</label><input name="booking_fee" type="number" min="0" placeholder="0（無料）" /></div>
+              <div className="form-field"><label>指名料の開始日（任意）</label><input name="booking_fee_start_date" type="date" /><p className="muted" style={{ fontSize: '11.5px', margin: '4px 0 0' }}>空欄なら今すぐ有効です。日付を入れると、その日以降の来店分から自動で指名料が付きます（それより前の来店は指名料なしで表示・記録されます）。</p></div>
               {/* シフトの労働条件（でお要望2026-10-02：シフト管理タブと同じ条件をスタッフ登録時にも入力できるように）。
                   空欄＝正社員・パート等は法定の既定値、業務委託は制限なし。保存先はシフト管理タブと共通。 */}
               <div style={{ margin: '4px 0 16px', padding: '12px 14px', background: 'rgba(26,20,16,0.03)', border: '1px solid rgba(26,20,16,0.12)', borderRadius: '8px' }}>
